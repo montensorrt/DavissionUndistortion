@@ -1,0 +1,25 @@
+{
+  "raw": "dataset\\davisson\\cpu16\\pic_cpo16\\ee3\\30-1\\raw",
+  "out": "dataset\\davisson\\cpu16\\pic_cpo16\\ee3\\30-1\\undistorted",
+  "pattern": "*.bmp",
+  "ext": ".png",
+  "name_bracket": 4,
+  "inputs": 280,
+  "outputs": 280,
+  "expected": 280,
+  "per_dir": {
+    "A1": 40,
+    "A2": 40,
+    "A3": 40,
+    "A4": 40,
+    "A5": 40,
+    "A7": 40,
+    "B1": 40
+  },
+  "missing": [],
+  "extra": [],
+  "dim_mismatch": [],
+  "name_mismatch": [],
+  "bracket_fallback": 0,
+  "passed": true
+}

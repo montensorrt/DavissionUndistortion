@@ -4,14 +4,21 @@ using Undistortion.Inference;
 using Undistortion.Tools;
 
 // ===================================================================
-// Undistortion.Tools —— 验收/比对工具（工具项目，不进交付库）
+// Undistortion.Tools —— 验收/比对/批处理工具（工具项目，不进交付库）
 //
 //   Undistortion.Tools verify --raw <目录> --matrix <矩阵目录>
 //                             [--ref <CPU 参考目录>] [--out <输出目录>]
 //                             [--limit N] [--json <报告文件>] [--device 0]
 //
+//   Undistortion.Tools batch  --raw <目录> --out <目录> [--matrix <矩阵目录>]
+//                             [--pattern *.bmp] [--ext .png] [--name-bracket 4]
+//                             [--skip-existing] [--no-recursive] [--limit N] [--json <文件>]
+//
 //   verify : 批量去畸变；给了 --ref 就逐像素比对并判定 PASS/FAIL，
-//            不给就只跑一遍看耗时。--out 可选，落盘去畸变结果。
+//            不给就只跑一遍看耗时。--out 可选，落盘去畸变结果（单目录、原名）。
+//   batch  : 递归批量去畸变；保持相对目录结构，文件名取"第 N 个中括号内容 + 扩展名"。
+//            例：raw\A1\Davisson[...][...][...][APD2644021_A1_PIC_1_1][...].bmp
+//                → undistorted\A1\APD2644021_A1_PIC_1_1.png
 //
 // 尺寸取自首图（必须与矩阵一致，原生会校验），不读配置文件、不写死 5120×4096。
 // 判定阈值（与历史验收口径一致）：max|d| <= 1、差异比例 <= 1e-5、≥2 差异 == 0、PSNR >= 60 dB
@@ -39,10 +46,15 @@ string command = args.Length > 0 && !args[0].StartsWith("--", StringComparison.O
     ? args[0]
     : "verify";
 
+// batch：递归 + 保持结构 + 中括号改名（实现见 BatchRunner.cs）
+if (command == "batch")
+    return BatchRunner.Run(args);
+
 if (command != "verify")
 {
     Console.WriteLine("用法: Undistortion.Tools verify --raw <目录> [--matrix <矩阵目录>] " +
                       "[--ref <目录>] [--out <目录>] [--limit N] [--json <文件>] [--device 0]");
+    Console.WriteLine(BatchRunner.Usage);
     Console.WriteLine("      --matrix 省略时用 <exe目录>\\botong25");
     return 2;
 }

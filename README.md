@@ -6,13 +6,16 @@
 > **当前分支 `main` = GPU 版本**：用 **NVIDIA TensorRT 10.14 + CUDA 12.8** 在 GPU 上做去畸变，
 > 单帧 ≈ **4.94 ms**（vs CPU 63.82 ms，**12.9×**）。CPU 版本（`undistortion_standaloneV0`，AVX2+FMA，**63.82 ms**）在同一仓库的 **`cpu-v0` 分支**
 > （标签 `26452`），见 <https://github.com/montensorrt/DavissionUndistortion/tree/cpu-v0>。
+>
+> **`26513` 同步新增**：`Undistortion.Tools batch`（递归 + 保持结构 + 中括号改名）、
+> `Undistortion.ATVTest` 批量测试、`scripts/run_batch.ps1`、`tools/` 校验脚本与批处理实测数据。
 
 | 项 | 值 |
 |---|---|
 | 分支 | `main`（GPU 版本）· `cpu-v0`（CPU 版本） |
-| 标签 | `26453`（附注标签） |
-| 业务文件 | **50** 个（仓库文件共 **52** 个）/ 约 **1.9 MB** |
-| 交付物 | `undist_api.dll`（C ABI，88 KB）+ `Undistortion.Inference.dll`（.NET 8 类库）+ Test/Tools 两个可执行程序 |
+| 标签 | `26513`（附注标签；首版 GPU 快照 `26453`） |
+| 业务文件 | **64** 个（仓库文件共 **66** 个）/ 约 **3.3 MB** |
+| 交付物 | `undist_api.dll`（C ABI，88 KB）+ `Undistortion.Inference.dll`（.NET 8 类库）+ Test/Tools/ATVTest 可执行程序 |
 | 运行时依赖 | 驱动 **581.57** / CUDA **12.8** / TensorRT **10.14.1** / VC++ 2015-2022 x64（**不需要 cuDNN**） |
 | 验收 | 40 图逐像素 **PASS**：最大 ±1 LSB、差异 5.858×10⁻⁶、无 ≥2 差异、PSNR ≥ 99.47 dB |
 
@@ -25,22 +28,23 @@
 | 上位机接入 / 部署形态 / 排障 | [`csharp/document/UNDIST-106`](csharp/document/UNDIST-106-去畸变Undistortion_项目使用说明_目录结构_环境配置与集成_20261104.html) |
 | 项目结构为什么长这样、为什么只留 Mat | [`document/UNDIST-105`](document/UNDIST-105-去畸变Undistortion_项目梳理_结构与功能保留去除分析_20261104.html) |
 | TRT 推理原理 / 验收数据 / 内存搬运 | [`document/UNDIST-101~103`](document/) |
+| 批量去畸变（递归 / 保持结构 / 中括号改名） | 见下方工程 README「批量去畸变：`batch`」 |
 
 ## 快照统计（本次同步实测）
 
 | 项 | 值 |
 |---|---|
-| 仓库文件总数 | **52**（业务 50 + 根自述 `UPLOAD_RULES.md`、`.gitattributes`） |
-| 体积 | 约 **1.9 MB**（`git ls-files` 量级；最大单文件 755 KB） |
-| C# | 3 个项目 / 18 文件（5 类库源 + 2 Test + 2 Tools + `thirdpart/undist_api.dll` + 3 文档 + props + sln） |
+| 仓库文件总数 | **66**（业务 64 + 根自述 `UPLOAD_RULES.md`、`.gitattributes`） |
+| 体积 | 约 **3.3 MB**（`git ls-files` 量级；最大单文件 755 KB） |
+| C# | 4 个项目 / 21 文件（Inference 5 源、Test 1、Tools 3、ATVTest 1 源；4 个 csproj；`thirdpart` dll + README；3 份文档；props + sln） |
 | 原生 | `trt/` 8 文件（CMake + 3 头 + 3 源 + 1 验收程序） |
-| 文档 | 8 份 HTML（101~108）+ 2 张效果图 + 3 个实测数据文件 |
-| 脚本 | 7 个（6 ps1 + 1 py） |
-| 需求留档 | 4 个 md |
+| 文档 | 8 份 HTML（101~108）+ 4 张效果图 + 8 个实测数据文件 |
+| 脚本 | `scripts/` 8 个（7 ps1 + 1 py）+ `tools/` 3 个 py |
+| 需求留档 | 5 个 md |
 | 最大单文件 | `document/assets/undis_ee2_before_after.jpg` = 755,137 B |
-| 同步时间 | 2026-11-04 |
+| 同步时间 | 2026-12-17 |
 
-**已排除**：`trt/build/`（29 文件 / 8 MB，构建产物 + 引擎缓存）、
+**已排除**：`trt/build/`（构建产物 + 引擎缓存）、
 `document/data/preview/`（20 MB 预览图）、`prompt/github.md`（上传指令，含凭据路径）、
 `csharp/**/bin|obj|output`、`.vs/`。逐项规则见 [`UPLOAD_RULES.md`](UPLOAD_RULES.md)。
 
@@ -48,6 +52,7 @@
 
 ## 工程 README（原文）
 ### Undistortion —— 去畸变 TensorRT 推理
+
 把 `Algorithms/undistortion_standaloneV0` 的 CPU 去畸变算法迁移为 **TensorRT 推理**，
 封装为 **一个 DLL（C ABI）+ 一个 .NET 8 类库 + 两个可直接运行的 .NET 程序**：
 
@@ -87,9 +92,15 @@ undistortion/
 │   │   ├── UndistortionException.cs
 │   │   └── NativeMethods.cs            # 5 个 P/Invoke
 │   ├── Undistortion.Test/        # 测试项目：加载指定图像 → 初始化 → 执行 → 释放
-│   ├── Undistortion.Tools/       # 工具项目：批量验收 + 与 CPU 参考图逐像素比对
+│   ├── Undistortion.Tools/       # 工具项目：verify 批量验收比对 + batch 批量去畸变改名
+│   │   ├── Program.cs                  # 命令分发 + verify
+│   │   └── BatchRunner.cs              # ★ batch：递归 / 保持结构 / 中括号改名 / PNG
 │   ├── thirdpart/                # ★ 第三类依赖：我们自己生成的 undist_api.dll（入库）
 │   └── document/                 # ★ C# 侧文档（UNDIST-106 使用说明）
+├── tools/                        # 批处理配套校验脚本（Python，不参与构建）
+│   ├── check_batch_output.py     # 校验输出：结构 1:1 / 改名 / 尺寸 / 无缺失多余
+│   ├── crosscheck_batch.py       # C# 输出 vs Python C ABI 零拷贝，逐像素比对
+│   └── make_before_after.py      # 生成"去畸变前/后"对比图
 ├── trt/                          # 原生库（CMake + Ninja）
 │   ├── include/undist_api.h      # C ABI（10 导出）
 │   ├── src/undist_tables.cpp     # 12 个 .bin → idx0/fu/fv（12 B/px）
@@ -145,11 +156,47 @@ powershell -ExecutionPolicy Bypass -File scripts\run_acceptance.ps1
 
 # 5) 数据集批处理（Python，按子目录保持同名同结构）
 python scripts\undist_batch.py --raw <raw 目录> --out <输出目录>
+
+# 6) 数据集批处理（C#，递归 + 保持结构 + 按中括号改名，默认输出 PNG）
+powershell -ExecutionPolicy Bypass -File scripts\run_batch.ps1 `
+    -Raw dataset\davisson\cpu16\pic_cpo16\ee3\30-1\raw `
+    -Out dataset\davisson\cpu16\pic_cpo16\ee3\30-1\undistorted
 ```
 
-**离线参数只来自命令行/脚本**：`run_test.ps1` / `run_verify.ps1` 各带一个 `-Matrix`（默认
+**离线参数只来自命令行/脚本**：`run_test.ps1` / `run_verify.ps1` / `run_batch.ps1` 各带一个 `-Matrix`（默认
 `undistortion_standaloneV0\botong25`），尺寸由图像本身决定 —— 代码里没有配置文件，
 也没有写死的 5120×4096。
+
+## 批量去畸变：`batch`（递归 + 保持结构 + 改名）
+
+单张图走 `Undistortion.Test`，**成批数据走 `Undistortion.Tools batch`**：
+
+```powershell
+Undistortion.Tools batch --raw <raw 目录> --out <输出目录> --matrix <矩阵目录>
+                        [--pattern *.bmp] [--ext .png] [--name-bracket 4]
+                        [--png-compression 1] [--skip-existing] [--no-recursive]
+                        [--limit N] [--json <报告文件>] [--device 0]
+```
+
+规则（`Undistortion.Tools/BatchRunner.cs`）：
+
+| 输入 | 输出 |
+|---|---|
+| `raw\A1\Davisson[N9N8…][Davisson_2D_AOI][EBRDA061-BAV8D6G][APD2644021_A1_PIC_1_1][165949_03112026].bmp` | `undistorted\A1\APD2644021_A1_PIC_1_1.png` |
+
+- **相对目录结构 1:1 保留**：输出目录 = `--out` + 输入相对 `--raw` 的目录部分；
+- **文件名 = 第 4 个中括号的内容 + `--ext`**（`--name-bracket` 可改；中括号不足时回退原文件名并告警）；
+- 输出重名（同一目录改名后撞车）**报错退出**，不静默覆盖；
+- `--skip-existing` 断点续跑；`--json` 写逐图报告（默认不写，输出目录里只有图）；
+- 尺寸取自首图，逐图校验，尺寸不符计入失败不影响其它图（有失败则退出码 4）。
+
+跑完用配套脚本核一遍（不解码像素，280 张秒级）：
+
+```powershell
+python Algorithms\undistortion\tools\check_batch_output.py `
+    --raw dataset\...\30-1\raw --out dataset\...\30-1\undistorted
+# → [PASS] 280 张、7 个子目录、缺失 0 / 多余 0 / 尺寸不符 0 / 改名不符 0
+```
 
 **矩阵目录的默认值**：`Undistortion.Test` / `Undistortion.Tools` 的 `--matrix` 可省略，省略时用
 `<exe 所在目录>\botong25`；给了相对名（如 `botong25`）也**按 exe 目录解析**（不看当前工作目录，

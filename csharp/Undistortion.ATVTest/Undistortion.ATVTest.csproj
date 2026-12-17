@@ -1,0 +1,10 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Undistortion.ATVTest</AssemblyName>
+    <RootNamespace>Undistortion.ATVTest</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Undistortion.Inference\Undistortion.Inference.csproj" />
+  </ItemGroup>
+</Project>
