@@ -1,7 +1,7 @@
 # 规则说明
 
 本文件是 `montensorrt/DavissionUndistortion` 仓库 **`cpu-v0` 分支（CPU 版本 / StandaloneV0）**
-的上传边界与核验口径。基线沿用同仓库 `main` 分支的 `UPLOAD_RULES.md`
+的上传边界与核验口径。基线沿用同仓库 `v1` 分支（原 `main`）的 `UPLOAD_RULES.md`
 （源自 `Algorithms\masktoolV0\document\MaskTool_上传GitHub规则与逻辑_V2.html` 的白名单机制），
 按本工程目录结构做最小必要替换。
 
@@ -9,7 +9,7 @@
 |---|---|
 | 真值源 | `<工作区>\Algorithms\undistortion_standaloneV0`（**它自己是一个 git 仓库**，但与本次上传无关，**不取它的 `.git`**） |
 | 目标仓库 | `https://github.com/montensorrt/DavissionUndistortion.git` |
-| 目标分支 | **`cpu-v0`**（新建；`main` 是 GPU 版本，两条线互不覆盖） |
+| 目标分支 | **`cpu-v0`**（新建；`v1` 是 GPU V1，`v2` 是 UndistortionV2，`main` 仅版本索引，三条线互不覆盖） |
 | 目标标签 | `26452`（附注标签，用户指定） |
 | 同步方向 | **单向**：工程目录 → 仓库。改代码改工程目录 |
 | 仓库根 | 对应 `Algorithms\undistortion_standaloneV0\` 这一层 |
@@ -97,12 +97,12 @@ CSharpApp/.vs/        # Visual Studio 用户态（162.2 MB）
 ## 规则 6 —— 变更记录纪律
 
 - 每次同步更新根 `README.md` 的“快照统计”块（文件数、体积、时间）；
-- 标签只在内容冻结时打；本分支 `26452` 与 `main` 的 `26453` 各自独立，互不覆盖；
+- 标签只在内容冻结时打；本分支 `26452` 与 `v1` 的 `26453` / `v1-26513` 各自独立，互不覆盖；
 - 性能/优化结论写进 `CAPP/document/` 或 `document/`，不要只写在提交信息里。
 
 ---
 
-## 上传逻辑（五步，与 `main` 分支一致）
+## 上传逻辑（五步，与 `v1` 分支一致）
 
 ```text
 [1/5] 白名单枚举     65 个业务文件（不含 4 个根自述）
@@ -136,7 +136,7 @@ git -c credential.helper= -c http.extraheader="AUTHORIZATION: basic <同上>" pu
 | 4 | 凭据 0 | 文件名/内容扫描无 `ghp_`、`PRIVATE KEY` | ✅ |
 | 5 | 无大二进制 | 最大文件 `CAPP/src/Undistortion.cpp` 57 KB；无 DLL/EXE/PNG 二进制 | ✅ |
 | 6 | 根自述 4 件 | `README.md` + `UPLOAD_RULES.md` + `.gitignore` + `.gitattributes` | ✅ |
-| 7 | 分支/标签 | `cpu-v0` + 附注标签 `26452`；**不影响 `main` / `26453`** | ✅（推送后核对） |
+| 7 | 分支/标签 | `cpu-v0` + 附注标签 `26452`；**不影响 `v1` / `26453`** | ✅（推送后核对） |
 
 ### 已知但不阻断
 

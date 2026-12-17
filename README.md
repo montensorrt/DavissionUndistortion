@@ -3,8 +3,10 @@
 > **本分支 `cpu-v0` = CPU 版本**：纯 CPU 实现（**AVX2 + FMA** SIMD），5120×4096 单帧
 > **63.82 ms**（15.5 张/s），与参考实现 **bit-exact（0 差异）**。
 >
-> **GPU 版本**（TensorRT 10.14 + CUDA 12.8，单帧 4.94 ms / **12.9×** CPU）在本仓库的
-> **`main` 分支** → <https://github.com/montensorrt/DavissionUndistortion/blob/main/README.md>
+> **GPU V1 版本**（TensorRT 10.14 + CUDA 12.8，单帧 4.94 ms / **12.9×** CPU）在本仓库的
+> **`v1` 分支** → <https://github.com/montensorrt/DavissionUndistortion/blob/v1/README.md>；
+> **版本索引**在 `main` 分支 → <https://github.com/montensorrt/DavissionUndistortion/blob/main/README.md>
+> （V2 在 `v2` 分支，标签 `26513`；`26513` 原 V1 同步点保留为 `v1-26513`）。
 >
 > 本分支是 `Algorithms\undistortion_standaloneV0` 的**白名单快照，单向同步**：
 > 真值源在工程目录，改本仓库不会回流。规则见 [`UPLOAD_RULES.md`](UPLOAD_RULES.md)。
@@ -99,12 +101,12 @@ build\Release\test_undistortion.exe --matrix ..\botong25 --image ..\demo\raw\PIC
 
 ## 与 GPU 版本的关系
 
-同仓库 `main` 分支是这条 CPU 线的 **TensorRT 化** 结果（`Algorithms\undistortion`）：
+同仓库 `v1` 分支是这条 CPU 线的 **TensorRT 化** 结果（`Algorithms\undistortion`）：
 
-| 口径 | CPU（本分支） | GPU（`main`） | 倍数 |
+| 口径 | CPU（本分支） | GPU（`v1`） | 倍数 |
 |---|---:|---:|---:|
 | 单帧（5120×4096） | 63.82 ms | 4.94 ms | **12.9×** |
 | 吞吐 | 15.5 张/s | 202 张/s | — |
 | 一致性 | 基准（bit-exact） | 与 CPU 逐像素 ±1 LSB、差异 5.858e-6 | — |
 
-迁移动因、方案对比与预估见 `document/UNDIST-002`；GPU 侧最终实现与验收见 `main` 分支。
+迁移动因、方案对比与预估见 `document/UNDIST-002`；GPU V1 侧最终实现与验收见 `v1` 分支，版本索引见 `main` 分支。
