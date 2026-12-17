@@ -1,19 +1,24 @@
-# DavissionUndistortion —— 去畸变（GPU 版本）
+# DavissionUndistortion —— 去畸变（GPU V1 版本）
 
-> **本仓库是 `Algorithms\undistortion` 的白名单快照，单向同步**：真值源在工程目录，
-> 改本仓库不会回流。目录规则见 [`UPLOAD_RULES.md`](UPLOAD_RULES.md)。
+> **本分支 `v1` = 原 `main` 的 GPU V1 版本**：用 **NVIDIA TensorRT 10.14 + CUDA 12.8** 在 GPU 上做去畸变，
+> 单帧 ≈ **4.94 ms**（vs CPU 63.82 ms，**12.9×**）。本分支是 `Algorithms\undistortion` 的白名单快照，
+> 单向同步；真值源在工程目录，改本仓库不会回流。
 >
-> **当前分支 `main` = GPU 版本**：用 **NVIDIA TensorRT 10.14 + CUDA 12.8** 在 GPU 上做去畸变，
-> 单帧 ≈ **4.94 ms**（vs CPU 63.82 ms，**12.9×**）。CPU 版本（`undistortion_standaloneV0`，AVX2+FMA，**63.82 ms**）在同一仓库的 **`cpu-v0` 分支**
-> （标签 `26452`），见 <https://github.com/montensorrt/DavissionUndistortion/tree/cpu-v0>。
+> **版本索引**：本仓库 `main` 分支只维护各版本分支说明与上传规则，不再放源码
+> （<https://github.com/montensorrt/DavissionUndistortion/blob/main/README.md>）。
+> CPU 版本在 **`cpu-v0`** 分支（标签 `26452`）；V2 版本在 **`v2`** 分支（标签 `26513`，
+> 紧凑表配方 + 四页 WPF 控件 + 共享运行资源）。
 >
-> **`26513` 同步新增**：`Undistortion.Tools batch`（递归 + 保持结构 + 中括号改名）、
+> **本分支历史标签**：`26453` 是 GPU 首版快照，`v1-26513` 是 V1 的 batch 同步点。仓库整理后
+> `26513` 标签按版本要求改指 V2，原 V1 同步点保留为 `v1-26513`。
+>
+> **原 `26513` 同步内容**：`Undistortion.Tools batch`（递归 + 保持结构 + 中括号改名）、
 > `Undistortion.ATVTest` 批量测试、`scripts/run_batch.ps1`、`tools/` 校验脚本与批处理实测数据。
 
 | 项 | 值 |
 |---|---|
-| 分支 | `main`（GPU 版本）· `cpu-v0`（CPU 版本） |
-| 标签 | `26513`（附注标签；首版 GPU 快照 `26453`） |
+| 分支 | `v1`（GPU V1）· `v2`（V2）· `cpu-v0`（CPU）· `main`（版本索引） |
+| 标签 | `v1-26513`（V1 同步）· `26453`（首版 GPU）· `26513`（V2） |
 | 业务文件 | **64** 个（仓库文件共 **66** 个）/ 约 **3.3 MB** |
 | 交付物 | `undist_api.dll`（C ABI，88 KB）+ `Undistortion.Inference.dll`（.NET 8 类库）+ Test/Tools/ATVTest 可执行程序 |
 | 运行时依赖 | 驱动 **581.57** / CUDA **12.8** / TensorRT **10.14.1** / VC++ 2015-2022 x64（**不需要 cuDNN**） |

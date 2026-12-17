@@ -1,6 +1,7 @@
 # 规则说明
 
-本文件是 `montensorrt/DavissionUndistortion` 仓库 **`main` 分支（GPU 版本）** 的上传边界与核验口径。
+本文件是 `montensorrt/DavissionUndistortion` 仓库 **`v1` 分支（GPU V1 版本，原 `main`）** 的上传边界与核验口径。
+仓库整理后，`main` 分支只维护版本索引与上传规则；V2 在 `v2` 分支，CPU 在 `cpu-v0` 分支。
 基线来自 `Algorithms\masktoolV0\document\MaskTool_上传GitHub规则与逻辑_V2.html`
 （GOLDENLINE 白名单机制 + MaskTool 规则 1~6），按本工程目录结构做最小必要替换。
 
@@ -8,8 +9,8 @@
 |---|---|
 | 真值源 | `<工作区>\Algorithms\undistortion`（**不是** git 仓库，单向同步） |
 | 目标仓库 | `https://github.com/montensorrt/DavissionUndistortion.git` |
-| 目标分支 | `main`（**GPU 版本**：TensorRT + CUDA 推理；CPU 版本在 `undistortion_standaloneV0`，不入本仓库） |
-| 目标标签 | `26513`（本次附注标签，用户指定；首版 GPU 快照为 `26453`） |
+| 目标分支 | `v1`（**GPU V1**：TensorRT + CUDA 推理；V2 在 `v2`，CPU 在 `cpu-v0`，`main` 仅版本索引） |
+| 目标标签 | `v1-26513`（附注标签，保留原 V1 的 `26513` 同步点；`26513` 现指向 V2；首版 GPU 快照为 `26453`） |
 | 同步方向 | **单向**：工程目录 → 仓库。改代码改工程目录，别改仓库后指望下次同步保留 |
 | 仓库根 | 对应 `Algorithms\undistortion\` 这一层（不是 `csharp\`） |
 
@@ -91,7 +92,7 @@ node_modules/  .mimocode/  .zcode/  .tmp_strip/  .vscode/  tu/
 
 ## 规则 5 —— 凭据红线（硬规则，无例外）
 
-- 令牌来源：`26513` 同步使用环境变量 `GITHUB_TOKEN`（仅注入推送进程、不落盘）；
+- 令牌来源：V1 的 `26513` 同步使用环境变量 `GITHUB_TOKEN`（仅注入推送进程、不落盘）；
   首版 `26453` 使用**工作区级** `github\person-access-token.md`（**不在本工程目录内**，天然不被遍历）；
 - 令牌**只允许**出现在推送命令的进程参数里（`http.extraheader`），用完即失效于进程；
   **不得**写入 `.git/config`、不得写进任何文件、不得进提交历史；
@@ -105,7 +106,8 @@ node_modules/  .mimocode/  .zcode/  .tmp_strip/  .vscode/  tu/
 
 - 每次同步在仓库根 `README.md` 的“快照统计”块里更新文件数/体积/时间；
 - 同步记录：`26453`（首版 GPU 快照）、`26513`（batch + ATVTest + tools，2026-12-17）；
-- 标签只在**内容冻结**时打；同一标签不重复指向不同提交；
+- 标签只在**内容冻结**时打；按 2026-12-17 分支整理要求，`26513` 改指 `v2`，原 V1 同步点保留为 `v1-26513`；
+  除此之外不移动既有标签；
 - 修复记录写进工程 `document/` 的文档，不要只写在提交信息里。
 
 ---
@@ -114,7 +116,7 @@ node_modules/  .mimocode/  .zcode/  .tmp_strip/  .vscode/  tu/
 
 ```text
 [1/5] 白名单枚举     按规则 2/3 列出文件（本次 64 个业务文件）
-[2/5] 逐文件比对     以上一版 main 为基线 → 增量（本次 14 个新增 + 2 个修改 + 仓库自述刷新）
+[2/5] 逐文件比对     以上一版 v1（旧 main）为基线 → 增量（本次 14 个新增 + 2 个修改 + 仓库自述刷新）
 [3/5] 敏感信息体检   凭据 0；本机绝对路径仅出现在 document/data/*.json 的实测记录与 ATVTest 默认矩阵路径里（见下）
 [4/5] 逐字节复制     复制到临时目录（不放工程目录，工程目录不建 .git）
 [5/5] 写自述文件     README.md（仓库说明 + GPU 版本）/ UPLOAD_RULES.md / .gitattributes
@@ -129,12 +131,12 @@ git add -A
 git commit -m "feat(gpu): 同步 batch 批处理、ATVTest 与校验工具（26513）"
 git remote add origin https://github.com/montensorrt/DavissionUndistortion.git
 
-# 1) 推送主分支
-git -c credential.helper= -c http.extraheader="AUTHORIZATION: basic <base64(x-access-token:TOKEN)>" push -u origin main
+# 1) 推送 V1 分支
+git -c credential.helper= -c http.extraheader="AUTHORIZATION: basic <base64(x-access-token:TOKEN)>" push -u origin v1
 
-# 2) 打附注标签（标签消息说明 GPU 版本）
-git tag -a 26513 -m "Undistortion 同步 · 26513（GPU 版本 / TensorRT 10.14 + CUDA 12.8；batch + ATVTest + tools）"
-git -c credential.helper= -c http.extraheader="AUTHORIZATION: basic <同上>" push origin 26513
+# 2) 打附注标签（V1 同步点；原 26513 标签已按分支整理要求改指 V2）
+git tag -a v1-26513 -m "Undistortion V1 同步 · 原 26513（GPU 版本 / TensorRT 10.14 + CUDA 12.8；batch + ATVTest + tools）"
+git -c credential.helper= -c http.extraheader="AUTHORIZATION: basic <同上>" push origin v1-26513
 ```
 
 ---
@@ -149,7 +151,7 @@ git -c credential.helper= -c http.extraheader="AUTHORIZATION: basic <同上>" pu
 | 4 | 凭据 0 | 文件名/内容扫描无 `ghp_`、`PRIVATE KEY`、`token=` | ✅ |
 | 5 | 无二进制大件 | 最大文件 `*.jpg` 755,137 B；`undist_api.dll` 88,064 B | ✅ |
 | 6 | 仓库根自述 | `README.md` + `UPLOAD_RULES.md` + `.gitignore` + `.gitattributes` | ✅ 4 件 |
-| 7 | 分支/标签 | `main` + 附注标签 `26513` | ✅（推送后核对） |
+| 7 | 分支/标签 | `v1` + 附注标签 `v1-26513`（`26513` 现已指向 V2） | ✅（推送后核对） |
 
 ### 已知但不阻断的事项
 
