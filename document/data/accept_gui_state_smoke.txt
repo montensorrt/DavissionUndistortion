@@ -1,0 +1,3 @@
+﻿state-ok
+all UI state fields restored and re-saved
+

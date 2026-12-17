@@ -1,0 +1,11 @@
+﻿{
+  "runId": "20261217-140647-b3e95a",
+  "operation": "batch",
+  "tableSha256": "843fd6e051ff18f83cd3d09b1b9ff58b4de75784a98ab83a3206be1757d70036",
+  "recipeFileSha256": "26b89c2c8dd2cf8e326bbf892f1484ae03e8321a5f9186e78b532f62e1e6a597",
+  "recipePath": "E:\\algrithm\\project\\botong\\davissionNew\\Algorithms\\undistortionV2\\data\\recipes\\botong25_5120x4096.bin",
+  "input": "E:\\algrithm\\project\\botong\\davissionNew\\tmp\\v2-accept\\fail-raw",
+  "outcome": "failed",
+  "finishedAt": "2026-12-17 14:07:11",
+  "error": null
+}

@@ -1,0 +1,24 @@
+<Project>
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>latest</LangVersion>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <!-- 原生库 undist_api_v2.dll：优先最新构建，其次交付快照 -->
+  <PropertyGroup>
+    <UndistNativeDir Condition="Exists('$(MSBuildThisFileDirectory)..\trt\build\undist_api_v2.dll')">$(MSBuildThisFileDirectory)..\trt\build</UndistNativeDir>
+    <UndistNativeDir Condition="'$(UndistNativeDir)' == '' And Exists('$(MSBuildThisFileDirectory)thirdpart\undist_api_v2.dll')">$(MSBuildThisFileDirectory)thirdpart</UndistNativeDir>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(UndistNativeDir)' != ''">
+    <Content Include="$(UndistNativeDir)\undist_api_v2.dll"
+             CopyToOutputDirectory="PreserveNewest"
+             Link="undist_api_v2.dll" />
+  </ItemGroup>
+
+</Project>

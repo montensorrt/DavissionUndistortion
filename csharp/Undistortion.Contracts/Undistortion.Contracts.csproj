@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>Undistortion.Contracts</AssemblyName>
+    <RootNamespace>Undistortion.Contracts</RootNamespace>
+    <Version>2.0.0</Version>
+    <Description>UndistortionV2 配方、UDR2 容器、Session 与校验</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+</Project>

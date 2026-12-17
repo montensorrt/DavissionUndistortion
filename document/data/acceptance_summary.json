@@ -1,0 +1,41 @@
+﻿{
+    "date":  "2026-12-17 16:35:43",
+    "platform":  "Windows x64",
+    "dotnet":  "net8.0",
+    "gpu":  "NVIDIA GeForce RTX 5060 Laptop GPU",
+    "tensorRt":  "10.14.1",
+    "recipe":  "E:\\algrithm\\project\\botong\\davissionNew\\Algorithms\\undistortionV2\\data\\recipes\\botong25_5120x4096.bin",
+    "recipeFileSha256":  "26b89c2c8dd2cf8e326bbf892f1484ae03e8321a5f9186e78b532f62e1e6a597",
+    "tableSha256":  "843fd6e051ff18f83cd3d09b1b9ff58b4de75784a98ab83a3206be1757d70036",
+    "strict":  {
+                   "images":  40,
+                   "compared":  40,
+                   "passed":  true,
+                   "diffPixels":  0,
+                   "pixelTotal":  838860800,
+                   "maxAbsDiff":  0,
+                   "countGe2":  0
+               },
+    "legacyCpu":  {
+                      "images":  40,
+                      "compared":  40,
+                      "passed":  true,
+                      "diffPixels":  4914,
+                      "diffRatio":  5.8579444885253907E-06,
+                      "maxAbsDiff":  1,
+                      "countGe2":  0,
+                      "psnrMinDb":  99.47189548975052
+                  },
+    "guiStateSmoke":  "PASS",
+    "sharedResources":  {
+                            "tableAssetMissCount":  1,
+                            "tableAssetHitCount":  6,
+                            "engineCreateCount":  1,
+                            "engineReuseCount":  1,
+                            "debugEngineReused":  false,
+                            "batchEngineReusedAtFirstImage":  true,
+                            "batchTableAssetCacheHit":  true,
+                            "batchImages":  2,
+                            "passed":  true
+                        }
+}

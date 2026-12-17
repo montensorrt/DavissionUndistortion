@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>Undistortion.GUI</AssemblyName>
+    <RootNamespace>Undistortion.GUI</RootNamespace>
+    <Version>2.0.0</Version>
+    <Description>UndistortionV2 可注入工作区控件与四个页面</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Undistortion.Contracts\Undistortion.Contracts.csproj" />
+    <ProjectReference Include="..\Undistortion.Pipe\Undistortion.Pipe.csproj" />
+    <PackageReference Include="OpenCvSharp4" Version="4.13.0.20260627" />
+    <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.13.0.20260627" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UNDIST-202 · 去畸变 UndistortionV2 实现与算法验收报告</title>
+<style>
+:root{--navy:#12263f;--blue:#2563eb;--green:#15803d;--green-soft:#ecfdf3;--amber:#b45309;--amber-soft:#fffbeb;--red:#b91c1c;--red-soft:#fef2f2;--ink:#172033;--muted:#667085;--line:#e4e7ec;--bg:#f5f7fb;--card:#fff;--code:#0f172a;--radius:14px;--shadow:0 8px 28px rgba(18,38,63,.08)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);line-height:1.7;font-family:"Segoe UI","Microsoft YaHei","PingFang SC",Arial,sans-serif}
+a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+.hero{background:radial-gradient(circle at 88% 12%,rgba(37,99,235,.28),transparent 32%),linear-gradient(125deg,var(--navy),#244d7b);color:#fff;padding:32px}
+.hero-inner{max-width:1280px;margin:0 auto}
+.eyebrow{font-size:12px;letter-spacing:.14em;color:#9ecbff;font-weight:700}
+.hero h1{margin:8px 0;font-size:30px;line-height:1.25}
+.hero p{margin:0;color:#dbeafe;max-width:1000px}
+.wrap{max-width:1280px;margin:0 auto;padding:22px}
+section{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:23px 27px;margin:0 0 20px}
+h2{font-size:22px;color:var(--navy);margin:0 0 10px;display:flex;align-items:center;gap:10px}
+h2 .n{display:inline-flex;width:33px;height:33px;align-items:center;justify-content:center;background:var(--blue);color:#fff;border-radius:10px;font-size:14px}
+h3{font-size:16px;color:#1d3557;margin:20px 0 8px}
+p{margin:8px 0} ul,ol{padding-left:22px} li{margin:4px 0}
+code{font-family:Consolas,"Cascadia Mono",monospace;font-size:.92em;background:#f1f5f9;padding:1px 5px;border-radius:5px}
+pre{margin:12px 0;padding:14px;background:var(--code);color:#e6edf7;border-radius:11px;overflow:auto;font-size:12.5px;line-height:1.6}
+pre code{background:transparent;color:inherit;padding:0}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13px}
+th,td{border:1px solid var(--line);padding:9px 10px;vertical-align:top;text-align:left}
+th{background:#f8fafc;color:#344054}
+tbody tr:nth-child(even) td{background:#fcfdff}
+.grid{display:grid;gap:12px}.grid.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.card{border:1px solid var(--line);border-radius:11px;padding:13px 14px;background:#fff}
+.card .k{font-size:11.5px;color:var(--muted)}.card .v{font-size:21px;font-weight:800;color:var(--navy);margin:3px 0}.card .d{font-size:11.5px;color:var(--muted)}
+.callout{border-left:4px solid var(--blue);background:#eff6ff;padding:11px 14px;border-radius:0 9px 9px 0;margin:12px 0}
+.callout.good{border-color:var(--green);background:var(--green-soft)}.callout.warn{border-color:var(--amber);background:var(--amber-soft)}.callout.bad{border-color:var(--red);background:var(--red-soft)}
+.badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:var(--green-soft);color:var(--green);border:1px solid #bbf7d0}
+.muted{color:var(--muted)}.small{font-size:12px}
+.footer{max-width:1280px;margin:0 auto;padding:8px 22px 34px;color:var(--muted);font-size:12px;text-align:center}
+@media (max-width:1000px){.grid.four{grid-template-columns:1fr}.hero{padding:24px 20px}section{padding:19px 17px}}
+@media print{body{background:#fff}.hero{background:#fff;color:#111}.hero p,.eyebrow{color:#333}.wrap{max-width:none;padding:0}.callout,pre,table,.card{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner">
+    <div class="eyebrow">UndistortionV2 · 实现与验收记录 · 2026-12-17</div>
+    <h1>UNDIST-202 · 去畸变 UndistortionV2 实现与算法验收报告</h1>
+    <p>按 <a href="UNDIST-201-去畸变UndistortionV2_紧凑表配方与GUI重构设计_20261217.html" style="color:#bfdbfe">UNDIST-201 设计</a>
+      在 <span style="font-family:Consolas">Algorithms\undistortionV2</span> 完成原生紧凑表接口、C# 配方/配置/管道、四页工作区控件与 App，
+      并在本机 RTX 5060 / TensorRT 10.14.1 上执行 V1 TRT 逐像素验收。</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+<section>
+  <h2><span class="n">1</span>结论</h2>
+  <div class="grid four">
+    <div class="card"><div class="k">V2 vs V1 TRT 严格档</div><div class="v">PASS</div><div class="d">40 图，差异 0 / 838,860,800 像素</div></div>
+    <div class="card"><div class="k">V2 vs V1 CPU 历史容差</div><div class="v">PASS</div><div class="d">max=1、ratio=5.858e-6、PSNR 99.472 dB</div></div>
+    <div class="card"><div class="k">V2 解决方案</div><div class="v">7 项目</div><div class="d">0 warning / 0 error</div></div>
+    <div class="card"><div class="k">GUI smoke</div><div class="v">2 项</div><div class="d">headless 构造 + window 显示并加载配方</div></div>
+  </div>
+
+  <div class="callout good">
+    <b>算法结论：</b>V2 从 12 矩阵构建的 UNDT 紧凑表与 V1 的表同源；V2 运行期只从配方内表包初始化，
+    不使用矩阵目录。在相同机器/TRT 环境下，V2 的 40 图输出与 V1 TRT <b>逐像素完全相同</b>，
+    满足“算法允许改接口，但单像素结果不变”的硬约束。
+  </div>
+  <p>实现与验收范围覆盖：原生表构建/加载、C# 配置与配方、Session、UDR2 容器、单图调试、冻结配方批量、严格/历史两档比对、
+  报告、tmp 生命周期、完整工作区控件与 App。V1 目录未修改。</p>
+</section>
+
+<section>
+  <h2><span class="n">2</span>环境与构建</h2>
+  <table>
+    <thead><tr><th>项</th><th>值</th></tr></thead>
+    <tbody>
+      <tr><td>测试时间</td><td>2026-12-17</td></tr>
+      <tr><td>平台</td><td>Windows x64</td></tr>
+      <tr><td>GPU / TensorRT</td><td>NVIDIA GeForce RTX 5060 Laptop GPU（26 SM） / TensorRT 10.14.1</td></tr>
+      <tr><td>CUDA / MSVC</td><td>CUDA 12.8.61 / MSVC 19.44（VS2022 Community）</td></tr>
+      <tr><td>.NET</td><td>SDK 9.0.306 构建；项目目标 net8.0 / GUI net8.0-windows；.NET 8 运行时</td></tr>
+      <tr><td>图像 I/O</td><td>OpenCvSharp4 4.13.0.20260627</td></tr>
+      <tr><td>原生交付</td><td><code>trt/build/undist_api_v2.dll</code>，同步到 <code>csharp/thirdpart/undist_api_v2.dll</code></td></tr>
+      <tr><td>解决方案构建</td><td><code>dotnet build Algorithms\undistortionV2\csharp\Undistortion.sln -c Release</code>：0 warning / 0 error</td></tr>
+    </tbody>
+  </table>
+  <p>原生 DLL 用 <code>scripts\build_native.ps1</code> 重新构建成功。GPU 环境可正常创建 TRT 引擎并执行推理；
+  历史基线与 CPU 参考数据来自 <code>Algorithms\undistortion_standaloneV0</code>。</p>
+</section>
+
+<section>
+  <h2><span class="n">3</span>实现内容</h2>
+  <table>
+    <thead><tr><th>项目 / 目录</th><th>实现</th></tr></thead>
+    <tbody>
+      <tr><td><code>trt</code></td><td>UNDT 紧凑表构建/加载；<code>undist_create_from_table_pack</code>；独立 <code>undist_api_v2.dll</code>；
+        数学网络与 kernel 复制 V1，不修改；<code>undist_build_table_pack</code> 复用 V1 表构建逻辑。</td></tr>
+      <tr><td><code>Undistortion.Inference</code></td><td>表化 <code>UndistortionConfig</code>、<code>Undistorter</code>、<code>UndistortionTableBuilder</code>、
+        UNDT 校验、错误码（TableInvalid/TableVersion）。</td></tr>
+      <tr><td><code>Undistortion.Contracts</code></td><td><code>UndistortionRecipe</code>、UDR2 Codec、实例化 Session、Validator/Readiness、逆序缓存就绪度。</td></tr>
+      <tr><td><code>Undistortion.Pipe</code></td><td>Recipe→Config、单图、批量、严格/历史比对、JSON/CSV 报告、引擎租约、tmp 运行目录与失败保留。</td></tr>
+      <tr><td><code>Undistortion.GUI</code></td><td>完整工作区控件：左图像（原图/结果、适应、1:1、滚轮缩放/拖动）、四页签、工具栏、状态/进度、悬浮日志；
+        图像格式与输出；UI 状态仅存 settings.json。</td></tr>
+      <tr><td><code>Undistortion.GUI.App</code></td><td>薄窗口壳、Session 注入、窗口几何/状态；支持 <code>--smoke</code> / <code>--smoke-headless</code>。</td></tr>
+      <tr><td><code>Undistortion.Test</code></td><td>recipe / contract / run / verify 入口；本轮算法验收使用它。</td></tr>
+      <tr><td><code>Undistortion.Tools</code></td><td>离线 verify；batch 保留 V1 按中括号改名语义（与 GUI 批量保持原文件名的语义区分）。</td></tr>
+      <tr><td><code>data</code></td><td>recipes / tmp / settings.json；初始配方与验收临时产物在本机生成，运行数据按 .gitignore 处理。</td></tr>
+    </tbody>
+  </table>
+
+  <h3>3.1 配方和配置</h3>
+  <ul>
+    <li>UDR2 magic + 88 B 头 + metadata JSON + UNDT 表包；表包不压缩，元数据不含路径。</li>
+    <li>初始本地配方：<code>data\recipes\botong25_5120x4096.bin</code>，251,658,815 B；
+      表 SHA-256 <code>843fd6e0…7d70036</code>。</li>
+    <li>运行期 <code>UndistortionConfig</code> 只持有表包/宽高/DeviceId；不再有 MatrixDir。</li>
+    <li>Session 为实例化；页面通过事件回填，不依赖静态 <code>Current</code>。</li>
+  </ul>
+
+  <h3>3.2 GUI 四页</h3>
+  <ul>
+    <li><b>加载配方</b>：.bin 或 12 矩阵目录 → 草稿；W/H 输入与 12 文件大小校验；不自动导出、不初始化 TRT。</li>
+    <li><b>去畸变调试</b>：当前草稿单图；DeviceId 写回草稿；显示结果/耗时/Info；可另存无损结果。</li>
+    <li><b>导出配方</b>：唯一 .bin 写盘出口；元数据提交、原子写、不替换批量冻结配方。</li>
+    <li><b>批量测试</b>：只加载冻结 .bin；递归保持相对目录/原名；输出目录必填；可选参考目录与两档比对；报告 JSON/CSV。</li>
+  </ul>
+  <p class="muted small">批量页绝不读取 Draft；加载草稿不会卸载批量 LoadedRecipe；批量路径改变时才卸载。</p>
+</section>
+
+<section>
+  <h2><span class="n">4</span>算法验收方法</h2>
+  <p>验收使用同一台机器上重新生成的 V1 TRT 输出作为严格参考，使用已有 V1 CPU 输出作为历史容差参考：</p>
+  <table>
+    <thead><tr><th>数据</th><th>路径</th><th>用途</th></tr></thead>
+    <tbody>
+      <tr><td>12 个原始矩阵</td><td><code>Algorithms\undistortion_standaloneV0\botong25</code></td>
+          <td>V1/V2 表构建同源；5120×4096</td></tr>
+      <tr><td>40 张原始图</td><td><code>Algorithms\undistortion_standaloneV0\demo\raw</code></td>
+          <td>V1/V2 输入</td></tr>
+      <tr><td>V1 TRT 基线</td><td><code>data\tmp\acceptance\v1-trt</code>（本轮由 V1 Tools 重新生成）</td>
+          <td>V2 严格档 0 差异基准</td></tr>
+      <tr><td>V1 CPU 参考</td><td><code>Algorithms\undistortion_standaloneV0\demo\output0</code></td>
+          <td>V2 历史容差档基准</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><b>严格档</b>：每张图 <code>max|d|=0</code> 且 <code>diffPixels=0</code>；整批全部逐图通过。</li>
+    <li><b>V1 历史容差档</b>：按整批汇总，<code>max|d|≤1</code>、总差异比例≤1e-5、≥2 差异=0、最小 PSNR≥60 dB；
+      与 V1 Tools 的判定口径一致。</li>
+    <li>V2 的配方包含紧凑表而不是矩阵目录；验收时显式读取配方，V2 运行期没有矩阵目录参数。</li>
+  </ul>
+  <div class="callout">
+    <b>同机基线原因：</b>V1 TRT 的结果可能受 GPU/TRT 版本影响，因此本次 V1 基线在 2026-12-17 当日、同一 GPU 与 TensorRT 10.14.1 下重新生成，
+    而不是只引用历史磁盘上的旧输出。
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">5</span>算法验收结果</h2>
+  <h3>5.1 V2 vs V1 TRT（严格）</h3>
+  <table>
+    <tbody>
+      <tr><th style="width:230px">判定档</th><td>Strict（逐像素一致）</td></tr>
+      <tr><th>图像数 / 参考覆盖</th><td>40 / 40，参考缺失 0</td></tr>
+      <tr><th>总像素</th><td>838,860,800</td></tr>
+      <tr><th>diffPixels</th><td><b>0</b></td></tr>
+      <tr><th>maxAbsDiff / countGe2</th><td><b>0 / 0</b></td></tr>
+      <tr><th>PSNR</th><td>∞（无差异，报告中为 null）</td></tr>
+      <tr><th>结果</th><td><span class="badge">PASS</span></td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.2 V2 vs V1 CPU（历史容差，整批）</h3>
+  <table>
+    <tbody>
+      <tr><th style="width:230px">判定档</th><td>LegacyTolerance</td></tr>
+      <tr><th>图像数 / 参考覆盖</th><td>40 / 40，参考缺失 0</td></tr>
+      <tr><th>diffPixels / 总像素</th><td><b>4914 / 838,860,800</b></td></tr>
+      <tr><th>diffRatio</th><td><b>5.857944e-6</b>（≤ 1e-5）</td></tr>
+      <tr><th>maxAbsDiff / countGe2</th><td><b>1 / 0</b></td></tr>
+      <tr><th>PSNR min</th><td><b>99.471895 dB</b>（≥ 60 dB）</td></tr>
+      <tr><th>结果</th><td><span class="badge">PASS</span></td></tr>
+    </tbody>
+  </table>
+  <p class="muted small">历史容差项与 V1 文档中的 4914 差异、max=1、≥2=0、PSNR min 99.47 dB 一致，说明 V2 没有改变 V1 的算法语义。</p>
+
+  <h3>5.3 其它验收证据</h3>
+  <table>
+    <thead><tr><th>项</th><th>结果</th><th>证据</th></tr></thead>
+    <tbody>
+      <tr><td>单图探针 V1 vs V2（PIC_1_1）</td><td>max=0、diff=0</td><td>本轮手动探针；详见验收执行记录</td></tr>
+      <tr><td>UDR2 contract</td><td>round-trip / 错误 magic / 损坏表包均符合预期</td><td><code>Undistortion.Test contract</code></td></tr>
+      <tr><td>V1 TRT 基线报告</td><td>同机重新生成的 40 图 V1 TRT 基线</td><td><a href="data/accept_v1_trt_report.json">accept_v1_trt_report.json</a></td></tr>
+      <tr><td>V2 严格报告</td><td>PASS，40 图，0 差异</td><td><a href="data/accept_v2_strict_report.json">accept_v2_strict_report.json</a></td></tr>
+      <tr><td>V2 历史容差报告</td><td>PASS，4914 差异</td><td><a href="data/accept_v2_cpu_legacy_report.json">accept_v2_cpu_legacy_report.json</a></td></tr>
+      <tr><td>验收汇总</td><td>机器可读 summary</td><td><a href="data/acceptance_summary.json">acceptance_summary.json</a></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2><span class="n">6</span>工程验证</h2>
+  <table>
+    <thead><tr><th>验证</th><th>结果</th></tr></thead>
+    <tbody>
+      <tr><td>原生 DLL 重新构建</td><td>成功；<code>undist_api_v2.dll</code> 已复制到 thirdpart</td></tr>
+      <tr><td>V2 solution</td><td>Inference / Contracts / Pipe / GUI / GUI.App / Test / Tools 全部构建成功，0 warning / 0 error</td></tr>
+      <tr><td>GUI headless smoke</td><td>构造完整工作区、四页控件与 Session 注入成功；marker 输出 ok</td></tr>
+      <tr><td>GUI window smoke</td><td>窗口显示并加载 <code>data\recipes\botong25_5120x4096.bin</code> 后正常关闭；marker 输出 window-ok</td></tr>
+      <tr><td>UDR2 contract</td><td>PASS</td></tr>
+      <tr><td>失败现场 tmp 保留</td><td>人为放入一个损坏 bmp 后，批量处理失败 1 张，exit=1；<code>run.json</code> 与 <code>logs.txt</code> 保留</td></tr>
+      <tr><td>成功 tmp 清理</td><td>成功的调试/批量运行后 <code>runs</code> 下无该次运行目录</td></tr>
+      <tr><td>Tools batch</td><td>2 图试跑成功；保留 V1 中括号改名（文件名不足时回退原名）</td></tr>
+      <tr><td>Tools verify</td><td>1 图试跑成功并输出 report JSON</td></tr>
+    </tbody>
+  </table>
+  <p class="muted small">GUI 的按钮级自动点击流不在本轮范围；算法一致性由 Pipe/Test 的 40 图验收覆盖，GUI 覆盖构造、四页装配与加载配方 smoke。</p>
+</section>
+
+<section>
+  <h2><span class="n">7</span>复现命令</h2>
+  <pre><code># 原生 + C#
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File Algorithms\undistortionV2\scripts\build_native.ps1
+dotnet build Algorithms\undistortionV2\csharp\Undistortion.sln -c Release
+
+# 完整验收（含 V1 基线、严格/历史、UDR2、GUI smoke、报告证据）
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File Algorithms\undistortionV2\scripts\run_acceptance.ps1
+
+# 仅算法验收示例
+$test = "Algorithms\undistortionV2\csharp\Undistortion.Test\bin\Release\net8.0\Undistortion.Test.exe"
+& $test verify --recipe "Algorithms\undistortionV2\data\recipes\botong25_5120x4096.bin" `
+              --raw "Algorithms\undistortion_standaloneV0\demo\raw" `
+              --ref "Algorithms\undistortionV2\data\tmp\acceptance\v1-trt" `
+              --out "Algorithms\undistortionV2\data\tmp\acceptance\v2-strict" `
+              --profile strict --temp "Algorithms\undistortionV2\data\tmp\acceptance"</code></pre>
+  <p class="muted small">也可使用 <code>scripts\run_test.ps1</code>、<code>scripts\run_verify.ps1</code> 单独执行单图或批量验证。</p>
+</section>
+
+<section>
+  <h2><span class="n">8</span>与设计基线的差异 / 已知限制</h2>
+  <ul>
+    <li><b>原生表加载实现方式：</b>设计建议直接以表包视图上传；本轮为保守实现，将 UNDT 数组复制到 host 的 <code>Tables</code> 后上传，
+      初始化时多一份约 240 MiB 的 host 临时内存。单像素结果不受影响，后续可优化为视图。</li>
+    <li><b>C++ 验收程序：</b>V2 未保留 V1 的 <code>trt/tests/test_undist_api.cpp</code>（它调用已移除的矩阵目录入口）；
+      算法验收由 C# <code>Undistortion.Test</code> 在目标机执行，并覆盖 UDR2 与 tmp 行为。</li>
+    <li><b>GUI 自动点击：</b>只有 headless/window smoke；四个页面的按钮流未做自动点击测试。</li>
+    <li><b>输入格式：</b>批量/GUI 以无损 bmp/png/tif/tiff 为主，JPEG 未纳入默认批量测试。</li>
+    <li><b>引擎/表资产复用：</b>UNDIST-202 原始实现中，调试复用调试引擎、批量每次执行新建一个引擎；随后按
+      <a href="UNDIST-203-去畸变UndistortionV2_实例共用与共享表资产缓存_20261217.html">UNDIST-203</a>
+      改为跨页面/跨管道共享常驻实例与紧凑表资产缓存，批量第一张图直接复用已建立实例；算法像素验收结论不变。</li>
+    <li><b>表压缩：</b>不压缩；5120×4096 的 UDR2 文件约 251.7 MB。</li>
+    <li><b>DeviceId：</b>按已确认设计写入配方；不同机器显卡编号不同时需要改草稿并重新导出。</li>
+    <li><b>Tools：</b>保留中括号改名 batch 与 verify；不负责生成用户配方。GUI 批量保持原文件名。</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="n">9</span>证据与文件</h2>
+  <ul>
+    <li><a href="UNDIST-201-去畸变UndistortionV2_紧凑表配方与GUI重构设计_20261217.html">UNDIST-201 设计文档</a></li>
+    <li><a href="../README.md">V2 README（构建/使用/验收入口）</a></li>
+    <li><a href="data/acceptance_summary.json">acceptance_summary.json</a> — 机器可读验收结果</li>
+    <li><a href="data/accept_v2_strict_report.json">accept_v2_strict_report.json</a> — V2 vs V1 TRT 严格档逐图指标</li>
+    <li><a href="data/accept_v2_cpu_legacy_report.json">accept_v2_cpu_legacy_report.json</a> — V2 vs V1 CPU 历史档逐图指标</li>
+    <li><a href="data/accept_v1_trt_report.json">accept_v1_trt_report.json</a> — V1 TRT 基线工具报告</li>
+    <li><a href="data/accept_batch_processing_failure_report.json">accept_batch_processing_failure_report.json</a> — 失败行批量报告</li>
+    <li><code>data/tmp/acceptance/</code> — 本轮复现验收生成的图像输出与运行产物（在 data/tmp 下，可按 tmp 策略清除）</li>
+  </ul>
+
+  <div class="callout good">
+    <b>结论：</b>实现已落地并通过计算机算法验收。V2 与 V1 TRT 的 40 图严格差异为 0；V1 CPU 历史容差档的数值与 V1 基线一致。
+    本轮构建、契约、tmp 生命周期与 GUI smoke 均通过。设计中的原生视图优化和 GUI 点击自动化作为后续增强项记录，不影响本轮算法结论。
+  </div>
+</section>
+
+<div class="footer">UNDIST-202 · 去畸变 UndistortionV2 实现与算法验收报告 · 2026-12-17 · 本报告为实施与验收记录</div>
+</div>
+</body>
+</html>

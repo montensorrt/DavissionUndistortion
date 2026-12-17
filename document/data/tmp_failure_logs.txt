@@ -1,0 +1,4 @@
+﻿engine ready: 5120x4096 x1, table=240.0 MB (12.0 B/px), device=280.0 MB, staging=pinned, gpu=NVIDIA GeForce RTX 5060 Laptop GPU (26 SM), trt=10.14.1
+progress 1/2: PIC_1_1.bmp ok=True
+row failed: bad.bmp | 输入图像读取失败
+progress 2/2: bad.bmp ok=False

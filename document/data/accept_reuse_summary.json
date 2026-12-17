@@ -1,0 +1,14 @@
+{
+  "recipe": "E:\\algrithm\\project\\botong\\davissionNew\\Algorithms\\undistortionV2\\data\\recipes\\botong25_5120x4096.bin",
+  "tableSha256": "843fd6e051ff18f83cd3d09b1b9ff58b4de75784a98ab83a3206be1757d70036",
+  "tableAssetMissCount": 1,
+  "tableAssetHitCount": 6,
+  "engineCreateCount": 1,
+  "engineReuseCount": 1,
+  "debugEngineReused": false,
+  "debugTableAssetCacheHit": true,
+  "batchEngineReusedAtFirstImage": true,
+  "batchTableAssetCacheHit": true,
+  "batchImages": 2,
+  "passed": true
+}

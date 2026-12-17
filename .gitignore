@@ -1,0 +1,58 @@
+# UndistortionV2 build/runtime artifacts
+
+# native build
+trt/build/
+trt/build-*/
+trt/out/
+
+# .NET build
+csharp/**/bin/
+csharp/**/obj/
+csharp/**/output/
+csharp/.vs/
+*.suo
+*.user
+*.DotSettings.user
+
+# delivery snapshot / packaging
+csharp/dist/
+
+# native delivery snapshot is intentionally tracked
+!csharp/thirdpart/*.dll
+
+# engine cache
+trt/build/cache/
+**/*.engine
+
+# runtime data (recipes are generated from matrices; UI state is machine-local)
+data/tmp/
+data/settings.json
+data/recipes/
+data/test/
+
+# upload instruction (kept out of the published snapshot)
+prompt/github.md
+
+# previews / logs / temp
+document/data/preview/
+document/data/*.bmp
+**/*.tmp
+*.log
+**/smoke-result.txt
+
+# Python cache
+__pycache__/
+*.pyc
+
+# secrets
+*access-token*
+*access_token*
+*secret*
+.env
+.env.*
+
+# IDE / system
+.vs/
+.idea/
+.DS_Store
+Thumbs.db

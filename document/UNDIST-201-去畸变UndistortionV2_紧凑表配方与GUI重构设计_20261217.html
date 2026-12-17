@@ -1,0 +1,2298 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UNDIST-201 · 去畸变 UndistortionV2 紧凑表配方与 GUI 重构详细设计</title>
+<style>
+:root{
+  --navy:#12263f; --navy2:#1f3a5f; --blue:#2563eb; --blue-soft:#eff6ff;
+  --cyan:#0891b2; --green:#15803d; --green-soft:#ecfdf3; --amber:#b45309;
+  --amber-soft:#fffbeb; --red:#b91c1c; --red-soft:#fef2f2; --violet:#7c3aed;
+  --ink:#172033; --muted:#667085; --line:#e4e7ec; --bg:#f5f7fb; --card:#ffffff;
+  --code:#0f172a; --radius:14px; --shadow:0 8px 28px rgba(18,38,63,.08);
+  --sidebar:286px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0; background:var(--bg); color:var(--ink); line-height:1.72;
+  font-family:"Segoe UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",Arial,sans-serif;
+}
+a{color:var(--blue); text-decoration:none}
+a:hover{text-decoration:underline}
+.hero{
+  background:
+    radial-gradient(circle at 88% 12%, rgba(37,99,235,.28), transparent 32%),
+    linear-gradient(125deg, var(--navy) 0%, var(--navy2) 64%, #244d7b 100%);
+  color:#fff; padding:34px 34px 30px;
+}
+.hero-inner{max-width:1540px; margin:0 auto; display:flex; gap:28px; justify-content:space-between; flex-wrap:wrap}
+.eyebrow{font-size:12px; letter-spacing:.14em; color:#9ecbff; text-transform:uppercase; font-weight:700}
+.hero h1{margin:8px 0 8px; font-size:32px; line-height:1.25; letter-spacing:-.02em}
+.hero p{margin:0; color:#dbeafe; max-width:1000px; font-size:14px}
+.hero-meta{min-width:262px; background:rgba(255,255,255,.09); border:1px solid rgba(255,255,255,.18);
+  border-radius:var(--radius); padding:14px 16px; font-size:12.5px; color:#e6f0ff}
+.hero-meta b{display:block; margin-bottom:6px; color:#fff}
+.hero-meta div+div{margin-top:5px}
+.layout{max-width:1540px; margin:0 auto; display:grid; grid-template-columns:var(--sidebar) minmax(0,1fr); gap:24px; padding:24px}
+.sidebar{align-self:start; position:sticky; top:16px; max-height:calc(100vh - 32px); overflow:auto;
+  background:var(--card); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:14px}
+.sidebar h2{font-size:13px; margin:0 0 8px; color:var(--muted); letter-spacing:.06em}
+.nav-list{list-style:none; margin:0; padding:0}
+.nav-list a{display:block; padding:7px 10px; border-radius:8px; color:#44506a; font-size:12.5px; line-height:1.45}
+.nav-list a:hover{background:var(--blue-soft); text-decoration:none; color:var(--blue)}
+.nav-list a.active{background:var(--blue); color:#fff; font-weight:700}
+.nav-group{font-size:11px; color:var(--muted); letter-spacing:.08em; padding:11px 10px 4px}
+main{min-width:0}
+section{background:var(--card); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow);
+  padding:24px 28px; margin:0 0 22px; scroll-margin-top:16px}
+h2.sec{font-size:23px; margin:0 0 12px; color:var(--navy); display:flex; align-items:center; gap:10px}
+h2.sec .n{display:inline-flex; width:34px; height:34px; align-items:center; justify-content:center;
+  background:var(--blue); color:#fff; border-radius:10px; font-size:14px; flex:0 0 auto}
+h3{font-size:17px; margin:22px 0 8px; color:#1d3557}
+h4{font-size:14px; margin:16px 0 6px; color:#344054}
+p{margin:8px 0}
+ul,ol{padding-left:22px}
+li{margin:4px 0}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.mono{font-family:Consolas,"Cascadia Mono","Courier New",monospace}
+pre{
+  margin:12px 0; padding:15px 16px; border-radius:11px; overflow:auto;
+  background:var(--code); color:#e6edf7; font-size:12.5px; line-height:1.62;
+  border:1px solid #1e293b;
+}
+pre code{font-family:Consolas,"Cascadia Mono","Courier New",monospace}
+code{
+  font-family:Consolas,"Cascadia Mono","Courier New",monospace; font-size:.92em;
+  background:#f1f5f9; color:#0f172a; padding:1px 5px; border-radius:5px;
+}
+pre code{background:transparent; padding:0; color:inherit}
+table{width:100%; border-collapse:collapse; margin:12px 0; font-size:13px}
+th,td{border:1px solid var(--line); padding:9px 10px; vertical-align:top; text-align:left}
+th{background:#f8fafc; color:#344054; font-weight:700}
+tbody tr:nth-child(even) td{background:#fcfdff}
+.callout{border-left:4px solid var(--blue); background:var(--blue-soft); padding:11px 14px; border-radius:0 9px 9px 0; margin:12px 0}
+.callout.good{border-color:var(--green); background:var(--green-soft)}
+.callout.warn{border-color:var(--amber); background:var(--amber-soft)}
+.callout.bad{border-color:var(--red); background:var(--red-soft)}
+.callout b{color:var(--navy)}
+.badge{display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; margin:0 4px 4px 0;
+  background:#eef2ff; color:#3730a3; border:1px solid #c7d2fe}
+.badge.good{background:var(--green-soft); color:var(--green); border-color:#bbf7d0}
+.badge.warn{background:var(--amber-soft); color:var(--amber); border-color:#fde68a}
+.badge.blue{background:var(--blue-soft); color:var(--blue); border-color:#bfdbfe}
+.badge.red{background:var(--red-soft); color:var(--red); border-color:#fecaca}
+.grid{display:grid; gap:12px}
+.grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.grid.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.card{border:1px solid var(--line); border-radius:11px; padding:13px 14px; background:#fff}
+.card .k{color:var(--muted); font-size:11.5px; margin-bottom:4px}
+.card .v{font-size:20px; font-weight:800; color:var(--navy)}
+.card .v.sm{font-size:15px}
+.card .d{font-size:11.5px; color:var(--muted); margin-top:3px}
+.kv{display:grid; grid-template-columns:190px minmax(0,1fr); border:1px solid var(--line); border-radius:10px; overflow:hidden; margin:12px 0; font-size:13px}
+.kv div{padding:8px 10px; border-bottom:1px solid var(--line)}
+.kv div:nth-last-child(-n+2){border-bottom:0}
+.kv .key{background:#f8fafc; color:#475467; font-weight:700}
+.flow{display:flex; align-items:stretch; gap:10px; flex-wrap:wrap; margin:14px 0}
+.flow .step{flex:1 1 150px; min-width:150px; background:#fff; border:1px solid var(--line); border-radius:11px; padding:12px; position:relative}
+.flow .step:not(:last-child)::after{content:"→"; position:absolute; right:-12px; top:50%; transform:translateY(-50%); color:var(--blue); font-weight:800; background:var(--card); padding:0 2px}
+.flow .step b{display:block; color:var(--navy); margin-bottom:3px}
+.flow .step span{font-size:12px; color:var(--muted)}
+.small-table th,.small-table td{font-size:12px; padding:7px 8px}
+.check{list-style:none; padding-left:0}
+.check li::before{content:"☐"; color:var(--blue); margin-right:8px}
+.ok{color:var(--green); font-weight:700}
+.warn-t{color:var(--amber); font-weight:700}
+.bad-t{color:var(--red); font-weight:700}
+.footer{max-width:1540px; margin:0 auto; padding:8px 24px 36px; color:var(--muted); font-size:12px; text-align:center}
+.toplink{position:fixed; right:18px; bottom:18px; background:var(--navy); color:#fff; border-radius:999px;
+  padding:9px 13px; font-size:12px; box-shadow:var(--shadow); z-index:3}
+.toplink:hover{text-decoration:none; background:var(--blue)}
+hr{border:0; border-top:1px solid var(--line); margin:22px 0}
+@media (max-width:1120px){
+  .layout{grid-template-columns:1fr}
+  .sidebar{position:static; max-height:none}
+  .grid.three,.grid.two,.grid.four{grid-template-columns:1fr}
+  .hero{padding:26px 20px}
+  section{padding:20px 18px}
+}
+@media print{
+  body{background:#fff}
+  .hero{background:#fff; color:#111; padding:0 0 14px}
+  .hero p,.hero-meta,.eyebrow{color:#333}
+  .hero-meta{background:#f8fafc; border-color:#ddd}
+  .layout{display:block; padding:0}
+  .sidebar,.toplink,.no-print{display:none!important}
+  section{box-shadow:none; border:0; padding:0; margin:18px 0; break-inside:avoid}
+  .card,.callout,pre,table{break-inside:avoid}
+  a{color:#111; text-decoration:none}
+  h2.sec{break-after:avoid}
+}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner">
+    <div>
+      <div class="eyebrow">UndistortionV2 · .NET 8 · WPF + OpenCvSharp + TensorRT · 配方 / 紧凑表 / 控件化 GUI</div>
+      <h1>UNDIST-201 · 去畸变 UndistortionV2 紧凑表配方与 GUI 重构详细设计</h1>
+      <p>以 <span class="mono">Algorithms\stitchMappingV2</span> 的“配方草稿 → 运行期配置 → 页面提交 → 唯一导出出口 → 冻结配方批量执行”
+        分层为参照，将 <span class="mono">Algorithms\undistortion</span> 的 TensorRT 去畸变能力重构为
+        <span class="mono">Algorithms\undistortionV2</span>。核心变化是：把 12 个原始矩阵压成运行用的紧凑表并写入配方
+        <code>.bin</code>，运行期配置只持有 <code>idx0 / fu / fv</code>，不再通过矩阵目录初始化。</p>
+    </div>
+    <div class="hero-meta">
+      <b>文档状态</b>
+      <div>版本：v1（2026-12-17）</div>
+      <div>文档：UNDIST-201（HTML）</div>
+      <div>目标代码根：Algorithms\undistortionV2</div>
+      <div>被重构：Algorithms\undistortion</div>
+      <div>GUI 参考：Algorithms\stitchMappingV2</div>
+      <div>阶段：已实施（验收见 UNDIST-202；共享资源扩展见 UNDIST-203）</div>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="sidebar">
+    <h2>目录</h2>
+    <ul class="nav-list">
+      <li><a href="#conclusion">1. 结论与已确认决策</a></li>
+      <li><a href="#current">2. 现状梳理：V1 与参考项目</a></li>
+      <li><a href="#scope">3. 目标、边界与约束</a></li>
+      <li><a href="#structure">4. 工程结构与项目职责</a></li>
+      <li><a href="#model">5. 两层配置模型：Recipe 与 Config</a></li>
+      <li><a href="#native">6. 紧凑表与原生接口改造</a></li>
+      <li><a href="#container">7. 配方 .bin 容器与校验</a></li>
+      <li><a href="#session">8. Session、提交与落盘语义</a></li>
+      <li><a href="#gui">9. GUI 总架构：工作区控件与 App</a></li>
+      <li><a href="#loadpage">10. 页面一：加载配方</a></li>
+      <li><a href="#debugpage">11. 页面二：去畸变调试</a></li>
+      <li><a href="#exportpage">12. 页面三：导出配方</a></li>
+      <li><a href="#batchpage">13. 页面四：批量测试</a></li>
+      <li><a href="#pipeline">14. 运行管道、批处理与报告</a></li>
+      <li><a href="#tmp">15. 临时目录、运行资源与清理</a></li>
+      <li><a href="#host">16. 控件宿主、App 与公共 API</a></li>
+      <li><a href="#migration">17. 迁移清单与实施顺序</a></li>
+      <li><a href="#acceptance">18. 测试与验收</a></li>
+      <li><a href="#risks">19. 风险、限制与实施检查表</a></li>
+      <li><a href="#appendix">20. 附录：问答、样例与速查</a></li>
+    </ul>
+  </nav>
+
+  <main>
+
+    <section id="conclusion">
+      <h2 class="sec"><span class="n">1</span>结论与已确认决策</h2>
+      <p>本设计已经与需求方逐项确认。最终方案不是简单搬运 GUI，而是把去畸变的“标定资产、可执行参数、界面草稿、运行配置”
+        拆成可以独立生命周期管理的几层。</p>
+
+      <div class="grid four">
+        <div class="card"><div class="k">运行期可用的紧凑表</div><div class="v">240 MiB</div><div class="d">5120×4096，12 B/px（idx0 + fu + fv）</div></div>
+        <div class="card"><div class="k">被替换的原始矩阵</div><div class="v">960 MiB</div><div class="d">12 个 float32 矩阵文件，导入后不再参与运行</div></div>
+        <div class="card"><div class="k">页面数量</div><div class="v">4</div><div class="d">加载配方 / 去畸变调试 / 导出配方 / 批量测试</div></div>
+        <div class="card"><div class="k">结果一致性验收</div><div class="v sm">逐像素完全一致</div><div class="d">V2 紧凑表路径 vs V1 TRT 路径，max|d| = 0</div></div>
+      </div>
+
+      <div class="callout good">
+        <b>一句话方案：</b>导入阶段用原生构建器把 12 个矩阵转成 12 B/px 的紧凑表，配方 <code>.bin</code> 保存这张表；
+        页面编辑的是内存里的 <code>UndistortionRecipe</code> 草稿；每次预检或执行时才由管道把草稿合成
+        <code>UndistortionConfig</code>（表字节 + 宽高 + DeviceId）；调试和批量分别以“单图 Job”与“冻结 <code>.bin</code> + 批量 Job”运行；
+        导出是唯一 <code>.bin</code> 写盘出口，临时过程文件全部收敛在 <code>data/tmp</code>。
+      </div>
+
+      <h3>1.1 最终确认的决策</h3>
+      <table>
+        <thead><tr><th style="width:52px">#</th><th>确认项</th><th>落地含义</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td><b>配方保存紧凑表，不保存 12 个原始矩阵</b></td>
+            <td>表由原生层从 U_1..U_4 / V_1..V_4 / A1..A4 计算得到，含 <code>idx0</code>、<code>fu</code>、<code>fv</code> 三张数组，固定 12 B/px。
+              配方的可运行内容就是这张表。5120×4096 下表体 251,658,240 B（240 MiB），外加 64 B 头。</td></tr>
+          <tr><td>2</td><td><b>允许扩展算法接口和初始化接口，不许改变单像素结果</b></td>
+            <td>可以增设“从矩阵目录构建紧凑表”“从紧凑表初始化”的原生接口；网络结构、权重公式、边界规则、取整与 Mat 进 Mat 出语义不得改变。
+              验收以 V1 TRT 同机输出为基准，要求逐像素完全相同。</td></tr>
+          <tr><td>3</td><td><b>运行期只接受紧凑表，不再以矩阵目录初始化</b></td>
+            <td>V2 的 <code>UndistortionConfig</code> 不再有 <code>MatrixDir</code>；矩阵目录只在导入/离线构建紧凑表时读取，由独立的 TableBuilder 负责。
+              运行期主链路不依赖矩阵路径。</td></tr>
+          <tr><td>4</td><td><b>一份配方只含一套去畸变标定</b></td>
+            <td>一份配方 = 一组 12 矩阵计算出的紧凑表 = 一个固定的分辨率和一个 DeviceId。不同机型、镜头、分辨率或相机就是不同配方；
+              页面不做“多标定集”选择。</td></tr>
+          <tr><td>5</td><td><b>“加载配方”页同时支持两类来源</b></td>
+            <td>选现成的 <code>.bin</code> 直接载入草稿；选含 12 个矩阵的目录时，使用面板填写的宽高构建紧凑表并生成新草稿。
+              矩阵目录导入不自动写盘，后续由“导出配方”页落成 <code>.bin</code>。</td></tr>
+          <tr><td>6</td><td><b>宽高在导入面板填写并校验</b></td>
+            <td>原始 <code>.bin</code> 没有宽高头；必须由用户填写 Width/Height，并逐一验证 12 个文件大小都等于 W×H×4。
+              配方记下宽高；调试/批量读图后再与图像尺寸复核。导入后的宽高只读。</td></tr>
+          <tr><td>7</td><td><b>DeviceId 写入配方</b></td>
+            <td>和 stitchMappingV2 的 <code>run.deviceId</code> 一样，它属于配方的运行段；调试页可改并写回草稿，导出后固化，批量直接使用，
+              不提供每次运行的临时覆盖。</td></tr>
+          <tr><td>8</td><td><b>Session 是实例，不再是静态全局单例</b></td>
+            <td>宿主/App 创建 <code>UndistortionSession</code> 并注入 <code>UndistortionWorkspaceControl</code>。多个控件实例可各自持有草稿和批量配方，
+              不共享隐式状态。</td></tr>
+          <tr><td>9</td><td><b>GUI 是完整工作区控件，App 只做窗口壳</b></td>
+            <td>GUI 库提供左图像区 + 右四页签 + 工具栏/状态栏/悬浮日志的完整控件；<code>Undistortion.GUI.App</code> 负责窗口、Session 注入、数据根定位与窗口几何。</td></tr>
+          <tr><td>10</td><td><b>调试只做单图</b></td>
+            <td>选择一张图，用当前草稿配方处理；显示原图/结果、尺寸、H2D/推理/D2H/总耗时和表信息；结果默认写 <code>tmp</code>，可手动另存。
+              多图遍历交给批量页。</td></tr>
+          <tr><td>11</td><td><b>批量只执行冻结 <code>.bin</code></b></td>
+            <td>批量页有自己的配方路径和“加载配方”按钮，只读加载冻结 .bin；不读取当前草稿。导出成功也不会自动替换批量页已加载的配方。
+              页面没有“单图/批量模式”切换。</td></tr>
+          <tr><td>12</td><td><b>批量递归扫描，保持相对目录与原文件名</b></td>
+            <td>输入根目录下的图像按相对路径处理，输出保持相对目录与原文件名；参考目录按同样的相对路径查找。
+              不采用 V1 Tools batch 按中括号改名的生产语义作为 GUI 批量测试的默认行为。</td></tr>
+          <tr><td>13</td><td><b>批量必须指定输出目录，结果和报告持久化</b></td>
+            <td>输出图像、<code>batch_report.json</code>、<code>batch_report.csv</code> 写入所选输出目录；<code>tmp</code> 不是批量结果的存放地。
+              参考目录可选；填写后启用逐像素比对。</td></tr>
+          <tr><td>14</td><td><b>参考比对默认严格，另提供 V1 历史容差档</b></td>
+            <td>严格档：max|d|=0、差异像素=0，用于证明 V2 紧凑表路径与 V1 TRT 完全一致；逐图判定，整批要求全部通过。
+              历史容差档沿用 V1 Tools verify 的<b>整批汇总</b>口径：max|d|≤1、总差异比例≤1e-5、总 ≥2 差异像素=0、最小 PSNR≥60 dB，
+              用于与 CPU 参考结果比对；每张图仍输出完整差异指标。</td></tr>
+          <tr><td>15</td><td><b>tmp 按运行隔离；成功删除、失败保留、可手动清空</b></td>
+            <td>每次运行一个独立目录；成功结束清理，异常/取消保留并写清原因。工具栏有“清空 tmp”；启动时清理超过保留天数的遗留运行目录。</td></tr>
+          <tr><td>16</td><td><b>默认不压缩紧凑表、不内嵌原始矩阵、不在配方里保存源矩阵路径</b></td>
+            <td>紧凑表以原始二进制数组存放，不做 Deflate；配方只含元数据、表字节、表指纹和 DeviceId。源目录可作为界面状态显示，
+              但不是配方字段，也不参与运行。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>1.2 本文给出的硬约束</h3>
+      <ul>
+        <li><b>算法数学不变</b>：不允许改变 20 层 TRT 网络、抽头规则、有效位条件、<code>fu = A2+A4</code>、<code>fv = A3+A4</code>、
+          <code>w0=(1-fu)(1-fv)</code> 等公式、<code>floor(clamp(Σ,0,255)+0.5)</code> 的结果语义。</li>
+        <li><b>运行期没有 MatrixDir</b>：<code>UndistortionConfig</code> 只接收紧凑表字节、宽高、DeviceId。矩阵目录仅作为构建表的输入。</li>
+        <li><b>配方与运行配置分离</b>：<code>UndistortionRecipe</code> 是草稿/持久对象；<code>UndistortionConfig</code> 每次预检或执行临时构造，
+          不成为应用长期状态。TRT 句柄的复用是“执行资源”，不是配置。</li>
+        <li><b>界面状态不是配置</b>：settings.json 只保存窗口、页签、路径、勾选和表单默认值；不会保存/恢复当前草稿、表、DeviceId 或批量配方。</li>
+        <li><b>一套标定、四页流程、唯一导出出口、批量冻结配方</b>构成整个应用的边界。</li>
+      </ul>
+
+      <div class="callout">
+        <b>与 stitchMappingV2 的关键差异（有意设计）：</b>本任务没有 Mask 工具、没有模式启用勾选、没有模板资产物化。
+        配方里的资产变为一张“紧凑表”；内嵌资产物化被“内存中的表字节”替代；页面由五页变为四页；
+        Session 由全局 Current 改为宿主编排的实例。其余配方/配置分层、只读批量、唯一写盘出口、UI 状态与算法状态分离等原则全部沿用。
+      </div>
+    </section>
+
+    <section id="current">
+      <h2 class="sec"><span class="n">2</span>现状梳理：V1 与参考项目</h2>
+
+      <h3>2.1 V1 去畸变链路</h3>
+      <p><span class="mono">Algorithms\undistortion</span> 已经完成 TRT 化与 C# 交付封装，当前链路是“12 个矩阵目录 → 紧凑表 → TRT 引擎 → Mat 进 Mat 出”：</p>
+      <div class="flow">
+        <div class="step"><b>12 个原始矩阵</b><span>U_1..U_4、V_1..V_4、A1..A4<br>每个 W×H×4 B，列主序 float32</span></div>
+        <div class="step"><b>构建紧凑表</b><span>逐像素计算有效位、idx0、fu、fv<br>峰值只留少量矩阵，12 B/px</span></div>
+        <div class="step"><b>TensorRT 引擎</b><span>构建一次；表与输入输出上显存<br>k 个首次构建通常约 6.7 s</span></div>
+        <div class="step"><b>Mat 处理</b><span><code>Process(Mat)</code> / <code>Process(Mat, Mat)</code><br>只支持 CV_8UC1、连续内存</span></div>
+      </div>
+
+      <table>
+        <thead><tr><th>项目</th><th>当前实现</th><th>对本次重构的意义</th></tr></thead>
+        <tbody>
+          <tr><td>原始矩阵目录</td><td><code>U_1..U_4</code>、<code>V_1..V_4</code>、<code>A1..A4</code> 共 12 个文件；5120×4096 时每文件 83,886,080 B</td>
+              <td>合计约 960 MiB。它适合作为导入源，不适合每个运行进程每次都读取。</td></tr>
+          <tr><td>紧凑表</td><td><code>idx0: int32[N]</code>、<code>fu: float32[N]</code>、<code>fv: float32[N]</code>；变体 F；12 B/px</td>
+              <td>这就是路由到 GPU 的完整“权重/索引表”。配方应保存它；无需保存原始 12 矩阵。</td></tr>
+          <tr><td>索引与权重</td><td><code>idx0</code> 为第一个抽头的平坦索引，越界时指向哑元 N；<code>fu=A2+A4</code>，<code>fv=A3+A4</code></td>
+              <td>必须保持 float32 的逐 bit 语义。表加载不能用 double 重算，也不能压缩后再近似还原。</td></tr>
+          <tr><td>引擎初始化</td><td><code>undist_create(matrixDir, w, h, options, cache=null, &amp;ctx)</code>，包含表构建 + TRT 构建 + 表上传</td>
+              <td>测试必须证明新入口与旧入口得到相同的 GPU 表；TRT 初始化仍是一次性的重操作。</td></tr>
+          <tr><td>C# 唯一配置</td><td><code>Undistortion.Inference.UndistortionConfig</code>：<code>MatrixDir</code>、<code>Width</code>、<code>Height</code>、<code>DeviceId</code></td>
+              <td>这是 V2 运行期配置的前身；需要去掉 <code>MatrixDir</code>，改为承载紧凑表。</td></tr>
+          <tr><td>对象与输出</td><td><code>Undistorter</code>（IDisposable）、<code>UndistortionInfo</code>、<code>UndistortionTiming</code>、<code>UndistortionException</code></td>
+              <td>保留 Mat 进 Mat 出和错误码/异常语义；INFO 仍用于显示 GPU、TRT、显存和初始化耗时。</td></tr>
+          <tr><td>运行约束</td><td>单通道 CV_8UC1；一个句柄内部串行；C# 固定 pinned 暂存、日志关闭、引擎缓存传 null</td>
+              <td>V2 不扩大通道支持；批处理默认单引擎顺序执行，避免显存和并发不确定性。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>2.2 V1 C# 工程和验证基线</h3>
+      <ul>
+        <li><b>Undistortion.Inference</b>：类库，<code>Undistorter</code> + 原生 P/Invoke。核心入口只有 Mat，<code>MatrixDir</code> 是初始化唯一路径来源。</li>
+        <li><b>Undistortion.Test</b>：85 行最小调用链，参数走命令行，尺寸取图像，适合做“装了就能跑”的 smoke。</li>
+        <li><b>Undistortion.Tools</b>：<code>verify</code> 批处理 + 参考图逐像素比对；<code>batch</code> 递归批处理并按中括号内容改名。
+          历史容差阈值为 max|d|≤1、差异比例≤1e-5、≥2 差异=0、PSNR≥60 dB。</li>
+        <li><b>trt/</b>：CMake + Ninja + CUDA/TensorRT 原生源码；<code>build_tables</code> 在 <code>undist_tables.cpp</code>，
+          引擎与网络在 <code>undist_engine.cpp</code>，句柄/导出在 <code>undist_api.cpp</code>。</li>
+        <li><b>文档与数据</b>：UNDIST-101～108；40 张演示图的 CPU/TRT 结果与矩阵数据用于回归。
+          历史验收（V1 TRT vs CPU）为“差异像素 4914/838,860,800、最大差 1 LSB、无 ≥2 差异、PSNR 最小 99.47 dB”。</li>
+      </ul>
+
+      <div class="callout warn">
+        <b>必须区分两个“一致”：</b>V1 的“TRT 对 CPU”历史容差是算法实现之间的 ±1 LSB 允许；本次“V2 对 V1 TRT”是同一算法、同一权重、同一内核的加载路径改造，
+        应当做到 <b>0 差异</b>。不能用历史容差来掩盖 V2 紧凑表加载引入的变化。
+      </div>
+
+      <h3>2.3 stitchMappingV2 可借鉴的部分</h3>
+      <table>
+        <thead><tr><th>参考模式</th><th>本项目的采用方式</th></tr></thead>
+        <tbody>
+          <tr><td>页面编辑草稿，管道临时构建运行 Config</td><td><code>UndistortionRecipe</code> 保存在 Session；<code>UndistortionConfig</code> 只由 Pipe 每次按需构建。</td></tr>
+          <tr><td>唯一配方写盘出口</td><td>只有“导出配方”页调用 Export；调试页、批量页、加载页不直接写 <code>.bin</code>。</td></tr>
+          <tr><td>批量只执行冻结配方</td><td>批量页只读加载冻结 <code>.bin</code>，不读草稿；导出不自动替换批量页。</td></tr>
+          <tr><td>内在资产用容器内嵌，运行前物化</td><td>本项目不物化到目录，而是把紧凑表直接以只读内存交给推理配置；用同一容器原则做完整性校验。</td></tr>
+          <tr><td>实例生命周期与事件</td><td>用 <code>Changed</code> / <code>DraftLoaded</code> 回填页面；Session 改为实例注入，不依赖静态 Current。</td></tr>
+          <tr><td>UI 状态与算法配置分离</td><td>settings.json 只保存窗口、页签、最近路径和表单选项；草稿必须由用户显式加载/构建。</td></tr>
+          <tr><td>配方容器 magic/version/SHA/原子写</td><td>新增 UDR2 容器格式，保留同样的容器校验与原子替换思路，表数据按二进制块存放。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>2.4 不能照搬的部分</h3>
+      <ul>
+        <li><b>全局 <code>Session.Current</code></b>：改为构造注入的 <code>UndistortionSession</code>，保证一个进程多个工作区控件互不干扰。</li>
+        <li><b>资产物化到临时目录</b>：紧凑表可以直接以内存块传入原生接口，不需要模板/mask 那类“按同 stem 探测文件”的加载方式。</li>
+        <li><b>五页签、模式互斥、MaskTool</b>：本任务只要四页，且只有一种算法模式；不引入无关 UI。</li>
+        <li><b>旧矩阵路径的运行兼容</b>：V2 不保留 <code>MatrixDir</code> 运行期入口；V1 原工程仍保留用于逐像素回归。</li>
+      </ul>
+
+      <h3>2.5 关键数字</h3>
+      <table class="small-table">
+        <thead><tr><th>量</th><th>值（5120×4096）</th><th>备注</th></tr></thead>
+        <tbody>
+          <tr><td>像素数</td><td>20,971,520</td><td>W×H</td></tr>
+          <tr><td>单个原始矩阵</td><td>80 MiB（83,886,080 B）</td><td>float32 × W × H</td></tr>
+          <tr><td>12 个原始矩阵</td><td>960 MiB（1,006,632,960 B）</td><td>导入源，不入配方</td></tr>
+          <tr><td>紧凑表</td><td>240 MiB（251,658,240 B）+ 64 B 头</td><td>12 B/px</td></tr>
+          <tr><td>V1 初始化参考</td><td>表 1.3～2.1 s + 引擎约 6.7 s</td><td>每进程；C# 固定不缓存引擎</td></tr>
+          <tr><td>建立后的单图处理</td><td>约 5 ms 量级</td><td>历史 RTX 5060 Laptop 实测，仅作参考不作为 V2 硬指标</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="scope">
+      <h2 class="sec"><span class="n">3</span>目标、边界与约束</h2>
+
+      <h3>3.1 目标</h3>
+      <ul>
+        <li>把 <span class="mono">Algorithms\undistortion</span> 的算法源码、原生层、C# 封装和测试能力迁到 V2；V1 保持不动。</li>
+        <li>增加“原始 12 矩阵 → 紧凑表 → 配方 <code>.bin</code>”的构建和保存通路，以及“紧凑表 → 运行配置 → TRT 引擎”的纯表初始化通路。</li>
+        <li>实现分层清晰的 GUI：完整工作区控件 + 四页签 + 宿主 App，所有页面只编辑草稿或读取冻结配方。</li>
+        <li>用“配方草稿 / 运行配置”两层把长期界面状态、可保存配置和临时执行参数彻底分开。</li>
+        <li>为调试、批量、导出、失败排查提供确定的临时目录和清理规则。</li>
+        <li>以严格逐像素验收证明本次改造没有改变算法结果。</li>
+      </ul>
+
+      <h3>3.2 有意不做</h3>
+      <ul>
+        <li>不改去畸变数学、网络结构、抽头方式、边界处理、权重计算或输出取整。</li>
+        <li>不做多标定集配方；不做不同分辨率在同一配方内的切换。</li>
+        <li>不做在线相机采集、实时流服务、多机同步或生产队列；仍是离线图像文件处理和工作站 GUI。</li>
+        <li>不做每次运行的 DeviceId 临时覆盖；DeviceId 按确认结果放在配方中。</li>
+        <li>不保存引擎缓存到配方、不把引擎序列化文件作为配方资产；交付层继续按需构建引擎。</li>
+        <li>不做旧 V1 settings、旧命令行参数或 V1 矩阵目录的“兼容读取”作为运行配置来源；只把矩阵目录当作导入输入。</li>
+        <li>不做 JPEG 等有损格式作为批量输出的默认格式；V2 初版以无损格式为主（详见 §14）。</li>
+        <li>不做 GUI 批量并行多引擎。TRT 初始化与显存占用高，先保证结果和资源可控，顺序执行。</li>
+      </ul>
+
+      <h3>3.3 硬约束与运行前提</h3>
+      <table>
+        <thead><tr><th>类别</th><th>约束</th></tr></thead>
+        <tbody>
+          <tr><td>平台</td><td>Windows x64，.NET 8，WPF；OpenCvSharp 与现有 V1 保持同一读图/写图口径。</td></tr>
+          <tr><td>原生环境</td><td>CUDA + TensorRT 运行库由部署环境提供；C# 交付层日志固定关闭，引擎缓存传 null。</td></tr>
+          <tr><td>图像</td><td>输入最终是单通道 8 位灰度（<code>CV_8UC1</code>），宽高必须等于配方宽高；C# 读取时统一按灰度解码。</td></tr>
+          <tr><td>表格式</td><td>固定变体 F：<code>idx0</code>（int32）+ <code>fu</code>（float32）+ <code>fv</code>（float32），12 B/px；版本与 endianness 固定，未知版本拒绝。</td></tr>
+          <tr><td>兼容</td><td>V1 工程和 V1 二进制不改；V2 用独立工程树。运行期不再接受矩阵目录。</td></tr>
+          <tr><td>算法结果</td><td>V2 紧凑表路径相对 V1 TRT 路径必须逐像素 0 差异；V2 对 CPU 参考用 V1 历史容差做补充回归。</td></tr>
+          <tr><td>资源</td><td>配方常驻内存至少一张 240 MiB 表；引擎另有显存表占用。界面不得为每次运行复制整张表。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>3.4 需求映射</h3>
+      <table>
+        <thead><tr><th>原始目标</th><th>本文落点</th><th>验收点</th></tr></thead>
+        <tbody>
+          <tr><td>1. 复制主要内容并重构为控件 + App</td><td>§4 工程结构、§9 GUI、§16 宿主 API</td><td>V2 可构建；四页工作区控件可被 App 和外部宿主注入。</td></tr>
+          <tr><td>2. 参数、去畸变矩阵转 bin 放入 config，跳过路径，分两层 config</td><td>§5 配方/运行配置、§6 紧凑表、§7 容器、§8 Session</td><td>配方可独立加载运行；运行期无矩阵路径；表指纹和逐像素一致。</td></tr>
+          <tr><td>3. 四个页面，侧重 GUI/config/加载初始化</td><td>§10～§13 四页，§8 加载与提交语义</td><td>页面职责无重叠；导出唯一写盘；批量只读冻结配方。</td></tr>
+          <tr><td>4. 测试临时文件进入 tmp</td><td>§15 临时目录与清理</td><td>运行目录可定位；成功清理、失败保留、手动清空。</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="structure">
+      <h2 class="sec"><span class="n">4</span>工程结构与项目职责</h2>
+
+      <h3>4.1 目录</h3>
+      <pre><code>Algorithms/undistortionV2/
+├─ csharp/
+│  ├─ Undistortion.sln
+│  ├─ Directory.Build.props
+│  ├─ Undistortion.Inference/     # 原生封装 + 表构建 + Mat 处理（算法交付层）
+│  ├─ Undistortion.Contracts/     # Recipe / .bin Codec / Session / Validator / Readiness
+│  ├─ Undistortion.Pipe/          # Recipe→Config、预检、单件/批量、verify、临时目录
+│  ├─ Undistortion.GUI/           # 工作区控件、四页、图像查看器、日志浮层、UI 状态
+│  ├─ Undistortion.GUI.App/       # WPF 窗口壳：Session 注入、数据根、窗口几何
+│  ├─ Undistortion.Test/          # 自检、配方 round-trip、native parity、批量回归
+│  ├─ Undistortion.Tools/         # 离线 CLI：verify/batch（复用 Pipe；不产出配方）
+│  └─ thirdpart/
+│     ├─ undist_api_v2.dll        # V2 原生交付快照（独立命名）
+│     └─ README.md                # 来源、SHA256、ABI、复制规则
+├─ trt/                           # V2 原生源码（从 V1 复制并扩展表接口）
+│  ├─ include/undist_api.h
+│  ├─ include/undist_tables.h
+│  ├─ include/undist_engine.h
+│  ├─ src/ ...
+│  └─ tests/...
+├─ scripts/                       # build_native / run_test / run_acceptance 等
+├─ data/
+│  ├─ recipes/                    # 默认 .bin 目录
+│  ├─ tmp/runs/                   # 运行期临时目录
+│  └─ settings.json               # 只存 UI 状态
+├─ document/
+└─ prompt/</code></pre>
+
+      <h3>4.2 项目职责与依赖</h3>
+      <table>
+        <thead><tr><th>项目</th><th>职责</th><th>依赖</th></tr></thead>
+        <tbody>
+          <tr><td><b>Undistortion.Inference</b></td>
+            <td>复制 V1 的算法封装与原生 P/Invoke；<code>Undistorter</code> 只从紧凑表初始化；
+              <code>UndistortionTableBuilder</code> 把矩阵目录转成表；<code>UndistortionConfig</code> 作为运行期引擎参数。</td>
+            <td>BCL、OpenCvSharp、<code>undist_api_v2.dll</code></td></tr>
+          <tr><td><b>Undistortion.Contracts</b></td>
+            <td><code>UndistortionRecipe</code> 模型、UDR2 容器、SHA/校验、Session、Readiness。不依赖 WPF 和算法封装。</td>
+            <td>BCL</td></tr>
+          <tr><td><b>Undistortion.Pipe</b></td>
+            <td>Recipe→Config 适配；单图/批量编排；引擎租约；临时运行目录；参考比对；批量报告；
+              <code>UndistortionPipe.BuildRecipeFromMatrixDirectoryAsync</code> 这类入口不属于 Session。</td>
+            <td>Contracts、Inference、OpenCvSharp</td></tr>
+          <tr><td><b>Undistortion.GUI</b></td>
+            <td>完整工作区控件 <code>UndistortionWorkspaceControl</code>、四页、左图像查看器、日志浮层、UI 状态；
+              只接受注入的 Session 和 Pipe/Options，不创建静态全局状态。</td>
+            <td>Contracts、Pipe、WPF</td></tr>
+          <tr><td><b>Undistortion.GUI.App</b></td>
+            <td>窗口壳：创建 Session、解析数据根、设置控件、保存窗口几何；不放业务规则。</td>
+            <td>GUI</td></tr>
+          <tr><td><b>Undistortion.Test</b></td>
+            <td>原算法回归 + V2 新增的 table/native/recipe/session/temp 自动化入口；不依赖 GUI 运行。</td>
+            <td>Contracts、Inference、Pipe</td></tr>
+          <tr><td><b>Undistortion.Tools</b></td>
+            <td>将 V1 CLI 能力保留为离线验证入口：对 GUI 导出的配方做批量 verify；保留 V1 batch 的中括号改名能力作为显式离线语义，
+              与 GUI 批量测试的“保持原名”区分。不负责生成用户配方。</td>
+            <td>Contracts、Inference、Pipe</td></tr>
+          <tr><td><b>trt/</b></td>
+            <td>V2 的表构建/表加载/引擎源码与 ABI 单元测试；从 V1 复制后扩展但不改网络数学。</td>
+            <td>CUDA、TensorRT、MSVC、CMake/Ninja</td></tr>
+          <tr><td><b>thirdpart/</b></td>
+            <td>随仓库交付的原生 DLL 快照与 ABI/构建说明。不是操作系统第三方运行库。</td>
+            <td>无</td></tr>
+        </tbody>
+      </table>
+
+      <h3>4.3 依赖方向</h3>
+      <pre><code>Undistortion.Contracts                 （无 UI、无算法）
+        ▲                    ▲
+        │                    │
+Undistortion.Inference   Undistortion.Pipe ──► OpenCvSharp / Inference
+        ▲                    ▲
+        │                    │
+        └──── Undistortion.Tools / Undistortion.Test
+                             │
+                     Undistortion.GUI
+                             │
+                  Undistortion.GUI.App</code></pre>
+      <p>注意方向：<code>Inference</code> 不知道 Recipe/UI；<code>Contracts</code> 不知道 TRT；<code>Pipe</code> 是唯一把二者接起来的编排层；
+        GUI 不直接写配方文件，也不直接操作 TRT 句柄。</p>
+
+      <h3>4.4 原生 DLL 与命名</h3>
+      <p>V2 的原生交付 DLL 建议命名为 <code>undist_api_v2.dll</code>，CMake target、P/Invoke <code>DllName</code> 和 <code>thirdpart</code> 快照保持一致。
+        原因：V1 与 V2 的 C ABI 不相同（V2 运行期去掉矩阵目录入口），不能让宿主调度器/搜索路径误加载同名不同 ABI 的 DLL。</p>
+      <p>V2 仍然保留 <code>undist_options</code>、<code>undist_info</code>、<code>undist_timing</code>、<code>undist_process</code> 等命名风格；
+        新增表构建/表初始化导出（§6）。C# 侧仍然用 <code>Undistortion.Inference</code> 命名空间，避免上层 API 大改。</p>
+
+      <h3>4.5 数据目录与路径解析</h3>
+      <ul>
+        <li>开发态：数据目录默认 <code>Algorithms\undistortionV2\data</code>。宿主可通过 Options 显式提供。</li>
+        <li>部署态：找不到工程标记时回落到 <code>&lt;exe 目录&gt;\data</code>。</li>
+        <li>默认 <code>recipes</code> 目录放配方；<code>tmp\runs</code> 放运行期临时目录；<code>settings.json</code> 只存 UI 状态。</li>
+        <li>路径解析由 GUI/App 的 <code>UndistortionDataPaths.Resolve()</code> 负责；Inference 不查任何数据根，只接收字节或绝对路径参数（仅构建表时）。</li>
+        <li>配方本身不含数据根、矩阵目录、图像目录或输出目录；这些分别是 UI 状态、导入输入和 Job 输入。</li>
+      </ul>
+
+      <h3>4.6 迁移文件保留/修改/新增</h3>
+      <table>
+        <thead><tr><th>来源</th><th>V2 处理</th></tr></thead>
+        <tbody>
+          <tr><td><code>undistortion/csharp/Undistortion.Inference/**</code></td><td>整体复制；<code>UndistortionConfig</code> 改为承载表；删除运行期 <code>MatrixDir</code> 初始化；新增 TableBuilder；原生 P/Invoke 更新。</td></tr>
+          <tr><td><code>undistortion/trt/**</code></td><td>复制到 V2；新增 table pack 序列化/读取、表初始化导出；网络与内核代码保持复制。</td></tr>
+          <tr><td><code>undistortion/csharp/Undistortion.Test/**</code></td><td>复制并扩展自动化入口；旧 <code>--image/--matrix</code> 主路径改为 <code>--recipe</code>（可再加矩阵导入 smoke）。</td></tr>
+          <tr><td><code>undistortion/csharp/Undistortion.Tools/**</code></td><td>作为离线 CLI 保留，复用 Pipe；保留 verify/batch 口径；不作为 GUI 的二套实现。用户侧配方仍只由导出页写出。</td></tr>
+          <tr><td><code>undistortion/scripts/**</code></td><td>复制、更新到 V2 路径和 DLL 名称；增加 v2 验收脚本。</td></tr>
+          <tr><td><code>V1 文档/prompt/data</code></td><td>不复制原始数据；文档以 UNDIST-201 及后续 V2 文档为准；V1 文档作为基线引用。</td></tr>
+          <tr><td><code>Undistortion.Contracts/Pipe/GUI/GUI.App</code></td><td>新增工程；命名空间分别 <code>Undistortion.Contracts</code>、<code>Undistortion.Pipe</code>、<code>Undistortion.GUI</code>、<code>Undistortion.GUI.App</code>。</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="model">
+      <h2 class="sec"><span class="n">5</span>两层配置模型：Recipe 与 Config</h2>
+      <p>“两层 config”具体落在：<b>配方草稿</b> <code>UndistortionRecipe</code> 由 Session 持有，页面看到和编辑它，导出时写进 <code>.bin</code>；
+        <b>运行期配置</b> <code>UndistortionConfig</code> 由管道在每次预检/执行时从“配方 + 本次 Job 输入”临时构建，送给 <code>Undistorter</code>。</p>
+
+      <h3>5.1 配方：UndistortionRecipe（Contracts，持久对象）</h3>
+      <pre><code>namespace Undistortion.Contracts;
+
+public sealed class UndistortionRecipe
+{
+    public const string CurrentSchema = "davisson.undistortion";
+    public const int CurrentSchemaVersion = 1;
+
+    public UndistortionMeta Meta { get; set; } = new();
+    public UndistortionCalibrationSection Calibration { get; set; } = new();
+    public UndistortionRunSection Run { get; set; } = new();
+}
+
+public sealed class UndistortionMeta
+{
+    public string Schema { get; set; } = UndistortionRecipe.CurrentSchema;
+    public int SchemaVersion { get; set; } = UndistortionRecipe.CurrentSchemaVersion;
+    public string RecipeId { get; set; } = "";       // 导出时取文件名（不含扩展名）
+    public string ProductModel { get; set; } = "";   // 可编辑
+    public string CreatedAt { get; set; } = "";      // 导出时写
+    public string ToolVersion { get; set; } = "v2";
+    public string Notes { get; set; } = "";          // 可编辑
+}
+
+public sealed class UndistortionCalibrationSection
+{
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public int TableVariant { get; set; } = 1;       // 1 = 变体 F：idx0 + fu + fv
+    public int Channels { get; set; } = 1;
+    public long ValidPixels { get; set; }
+    public long OutOfBoundsPixels { get; set; }
+    public long TableBytes { get; set; }             // 完整 UNDT 表包长度（含 64 B 头）
+    public string TableSha256 { get; set; } = "";    // 对完整 table pack 的 SHA-256
+
+    // .bin 的二进制块由 Codec 单独读写；与任何 JSON 字段都不重复编码
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ReadOnlyMemory&lt;byte&gt; TablePack { get; set; }
+}
+
+public sealed class UndistortionRunSection
+{
+    public int DeviceId { get; set; } = 0;
+}</code></pre>
+      <table>
+        <thead><tr><th>字段/段</th><th>归属</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td><code>meta.schema / schemaVersion</code></td><td>HOST/固定</td><td>必须为 <code>davisson.undistortion</code> / 1；加载时强校验。</td></tr>
+          <tr><td><code>meta.recipeId</code></td><td>UI（导出时生成）</td><td>导出时等于输出文件名 stem；不参与算法初始化。</td></tr>
+          <tr><td><code>meta.productModel / notes</code></td><td>UI</td><td>人读信息；导出页可编辑，导出时固化。可以是空。</td></tr>
+          <tr><td><code>calibration.width / height</code></td><td>UI（仅导入时）</td><td>必须为正；与表头的宽高一致；选图像后用于尺寸校验。</td></tr>
+          <tr><td><code>calibration.tableVariant / channels</code></td><td>固定</td><td>V2 只接受变体 F、1 通道；其他值拒绝。</td></tr>
+          <tr><td><code>calibration.tablePack</code></td><td>ASSET（二进制）</td><td>完整 table pack（64 B 头 + 三张数组）；只读内存；不复制进 Config。</td></tr>
+          <tr><td><code>calibration.tableBytes</code></td><td>容器派生校验</td><td>完整表包长度，必须等于 64 + 12×W×H 和容器头 tableLength；5120×4096 为 251,658,304 B。</td></tr>
+          <tr><td><code>calibration.tableSha256</code></td><td>ASSET 指纹</td><td>对 table pack 全字节的 SHA-256；导出、加载、批量预检都可验证。</td></tr>
+          <tr><td><code>run.deviceId</code></td><td>UI</td><td>CUDA 设备号；调试页可改，写回草稿；导出后固化。</td></tr>
+        </tbody>
+      </table>
+      <div class="callout warn">
+        <b>配方里没有 MatrixDir。</b>也没有模板目录、图片目录、输出目录、结果路径或源矩阵路径。Session 可以为了界面显示记录“当前草稿来源”，
+        但该信息不进入 Recipe，不进入 Codec，不参与任何运行初始化。
+      </div>
+
+      <h3>5.2 运行期配置：UndistortionConfig（Inference，临时对象）</h3>
+      <p><code>Undistortion.Inference.UndistortionConfig</code> 保留名字，但改变内容：不再有 <code>MatrixDir</code>，改为持有表字节。</p>
+      <pre><code>namespace Undistortion.Inference;
+
+public readonly struct UndistortionConfig
+{
+    public ReadOnlyMemory&lt;byte&gt; TablePack { get; init; } // 完整 UNDT 表包
+    public int Width { get; init; }
+    public int Height { get; init; }
+    public int DeviceId { get; init; }
+
+    public static readonly string[] GuiEditableFields = [nameof(DeviceId)];
+    public static readonly string[] GuiReadOnlyFields = [nameof(Width), nameof(Height)];
+
+    public void Validate()
+    {
+        if (TablePack.IsEmpty) throw new ArgumentException("TablePack 不能为空");
+        if (Width &lt;= 0 || Height &lt;= 0) throw new ArgumentOutOfRangeException("宽高必须为正");
+        if (DeviceId &lt; 0) throw new ArgumentOutOfRangeException("DeviceId 不能为负");
+    }
+}</code></pre>
+      <ul>
+        <li><b>不是持久对象</b>：Session 不保存 Config；每次预检/执行由 <code>UndistortionAdapters.BuildConfig</code> 新建。</li>
+        <li><b>不是长生命周期状态</b>：Config 对象只覆盖一次执行准备；TRT 引擎句柄是单独的可复用执行资源（§14.6），不是配置。</li>
+        <li><b>不复制大表</b>：Config 的 <code>TablePack</code> 用 <code>ReadOnlyMemory&lt;byte&gt;</code> 引用 Recipe 的不可变表块；复制 240 MiB 会让每次运行变慢且峰值翻倍。</li>
+        <li><b>宽高是运行期只读</b>：配方导入时由用户提供，进入 Recipe 后固定；运行期不允许改宽高来“适配”图像。图像尺寸不符直接报错。</li>
+        <li><b>DeviceId 可写回草稿</b>：调试页编辑后通过 Session 写回 Recipe 的 <code>Run.DeviceId</code>，下一次构建 Config 生效；它不是每次运行的临时覆盖。</li>
+      </ul>
+
+      <h3>5.3 Job 输入与 Config 的关系</h3>
+      <p>用户描述的“配方 + 本次 Job 输入”在本项目中仍然成立，只是当前算法的引擎参数全部来自配方，Job 主要贡献的是输入/输出与校验上下文：</p>
+      <table>
+        <thead><tr><th>来源</th><th>进入 Config 的内容</th><th>只进入 Job / 运行时</th></tr></thead>
+        <tbody>
+          <tr><td>Recipe.Calibration</td><td>TablePack、Width、Height（表指纹在构造前核对，不放入 Config）</td><td>无</td></tr>
+          <tr><td>Recipe.Run</td><td>DeviceId</td><td>无临时覆盖</td></tr>
+          <tr><td>DebugJob</td><td>不直接进入引擎参数；执行前用图像实际尺寸校验 Width/Height</td><td>单图路径、显示选项、临时输出、取消令牌</td></tr>
+          <tr><td>BatchJob</td><td>不直接进入引擎参数；读取图像后校验尺寸</td><td>图像根、输出根、参考根、比对档位、进度/日志/取消</td></tr>
+          <tr><td>Session</td><td>无</td><td>当前草稿/冻结配方、来源、哈希、事件</td></tr>
+        </tbody>
+      </table>
+      <p><code>UndistortionAdapters.BuildConfig(recipe, job)</code> 的职责是校验配方就绪并构造上表的 Config；它不会把路径写入 Config。
+        图像尺寸前提由预检/读图阶段验证：Debug 在初始化引擎前读图检查，Batch 在处理每张图时检查。当前算法的 Job 没有可覆盖的引擎参数
+        （DeviceId 也在配方里），所以 JobContext 只保留操作类型与输入提示，不参与引擎数值。</p>
+
+      <h3>5.4 生命周期总览</h3>
+      <div class="flow">
+        <div class="step"><b>启动</b><span>Session.Draft = 空；无 Config、无 LoadedRecipe。<br>只恢复 UI 状态和最近路径。</span></div>
+        <div class="step"><b>加载/导入</b><span>读取 .bin 或构建表 → 整体替换 Recipe。<br>不初始化 TRT。</span></div>
+        <div class="step"><b>调试</b><span>构建 Config → 表校验 → 引擎租约 → 处理单图。<br>Config 即用即弃。</span></div>
+        <div class="step"><b>导出</b><span>RFC 校验 → 写 UDR2 .bin → 记录 DraftSource。<br>不替换批量页的快照。</span></div>
+        <div class="step"><b>批量</b><span>只读加载 .bin → 冻结快照；<br>每次执行构建 Config → 单引擎顺序批处理。</span></div>
+      </div>
+
+      <h3>5.5 内存与所有权</h3>
+      <table>
+        <thead><tr><th>对象</th><th>内存形态</th><th>谁拥有</th><th>释放时机</th></tr></thead>
+        <tbody>
+          <tr><td>原始矩阵</td><td>12 × W×H×4 B，导入时逐个读入</td><td>原生 TableBuilder 的临时缓冲</td><td>表包返回后释放；不进入 Recipe</td></tr>
+          <tr><td>紧凑表</td><td>一个 64 B 头 + 3 张数组（约 240 MiB @5120×4096）</td><td>Recipe.Calibration.TablePack 的不可变字节块</td><td>随 Recipe 被替换/释放；GC 回收</td></tr>
+          <tr><td>运行配置</td><td>引用表块，加 3 个标量</td><td>Pipe 的局部变量</td><td>预检/执行结束</td></tr>
+          <tr><td>TRT 引擎</td><td>GPU 表 + 输入输出 + 引擎对象</td><td>UndistortionRunResources（UNDIST-203）</td><td>表/宽高/DeviceId 变化、宿主释放；批量结束不释放</td></tr>
+          <tr><td>图像 Mat</td><td>W×H 单通道约 20 MiB</td><td>单次运行 / 图像查看器</td><td>使用后 Dispose，避免把多张大图留在页面</td></tr>
+        </tbody>
+      </table>
+      <div class="callout">
+        <b>“配置不长期保留”不等于“每次重新跑 TRT 引擎”。</b>引擎构建约 6.7 s，属于执行资源；只要紧凑表、宽高和 DeviceId 不变，
+        调试页与批量页共享同一个常驻实例；有前序实例时批量第一张图直接复用，不重建引擎。复用键、失效条件与释放规则见 §14.6，扩展实现见
+        <a href="UNDIST-203-去畸变UndistortionV2_实例共用与共享表资产缓存_20261217.html">UNDIST-203</a>。
+      </div>
+
+      <h3>5.6 与 stitchMappingV2 的对应关系</h3>
+      <table>
+        <thead><tr><th>stitchMappingV2</th><th>UndistortionV2</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td><code>StitchMappingRecipe</code></td><td><code>UndistortionRecipe</code></td><td>草稿、页面编辑对象、写 .bin 的对象。</td></tr>
+          <tr><td><code>StitchMappingConfig</code></td><td><code>UndistortionConfig</code></td><td>运行期配置；从 Recipe 生成，不持久化。</td></tr>
+          <tr><td>模板/mask/标定档内嵌</td><td>紧凑表内嵌</td><td>不需要目录物化，直接内存传原生。</td></tr>
+          <tr><td><code>StitchMappingSession.Current</code></td><td>实例化的 <code>UndistortionSession</code></td><td>宿主注入，支持多实例。</td></tr>
+          <tr><td>SMAP 容器</td><td>UDR2 容器</td><td>不同域、不同 magic，避免装错。</td></tr>
+          <tr><td>五页签、模式启用</td><td>四页签、无模式</td><td>算法只有“去畸变”一种运行模式。</td></tr>
+          <tr><td>Recipe → assets materialization</td><td>Recipe.Calibration.TablePack → Config</td><td>不落目录；矩阵目录只在导入/构建表时读取。</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="native">
+      <h2 class="sec"><span class="n">6</span>紧凑表与原生接口改造</h2>
+      <p>本节是本次设计中唯一触及算法/原生层的部分。允许改接口，但不改数学；所有改动均以“输出的每个像素与 V1 完全相同”为边界。</p>
+
+      <h3>6.1 紧凑表包（UNDT）</h3>
+      <p>表包是 V1 已生成并上传 GPU 的三张数组的<b>无损二进制序列化</b>：<code>idx0</code>、<code>fu</code>、<code>fv</code>。
+        不在 C# 重新计算，不转 double、不做压缩、不改变数组顺序和 float32 位模式。</p>
+      <table class="small-table">
+        <thead><tr><th>偏移</th><th>长度</th><th>字段</th><th>取值/说明</th></tr></thead>
+        <tbody>
+          <tr><td>0</td><td>4</td><td>magic</td><td><code>"UNDT"</code> ASCII；识别表包，区别于配方容器。</td></tr>
+          <tr><td>4</td><td>2</td><td>formatVersion</td><td>1（u16 LE）</td></tr>
+          <tr><td>6</td><td>2</td><td>headerSize</td><td>64（u16 LE）</td></tr>
+          <tr><td>8</td><td>4</td><td>width</td><td>int32 LE；必须等于配方 Width</td></tr>
+          <tr><td>12</td><td>4</td><td>height</td><td>int32 LE；必须等于配方 Height</td></tr>
+          <tr><td>16</td><td>4</td><td>tableVariant</td><td>1 = 变体 F（idx0 + fu + fv）</td></tr>
+          <tr><td>20</td><td>4</td><td>channels</td><td>1</td></tr>
+          <tr><td>24</td><td>8</td><td>pixelCount</td><td>N = width × height（int64 LE）</td></tr>
+          <tr><td>32</td><td>8</td><td>validPixels</td><td>有效抽头像素数</td></tr>
+          <tr><td>40</td><td>8</td><td>outOfBoundsPixels</td><td>越界像素数；valid + outOfBounds = N</td></tr>
+          <tr><td>48</td><td>8</td><td>payloadBytes</td><td>= N × 12，不含 64 B 头</td></tr>
+          <tr><td>56</td><td>8</td><td>reserved</td><td>0；保留，读取时必须为 0</td></tr>
+          <tr><td>64</td><td>4×N</td><td>idx0</td><td>int32[N]；越界像素值 = N（指向哑元）</td></tr>
+          <tr><td>64 + 4N</td><td>4×N</td><td>fu</td><td>float32[N] = A2 + A4（原生计算结果，原样保留）</td></tr>
+          <tr><td>64 + 8N</td><td>4×N</td><td>fv</td><td>float32[N] = A3 + A4（原生计算结果，原样保留）</td></tr>
+        </tbody>
+      </table>
+      <ul>
+        <li>总长度固定为 <code>64 + 12N</code>；5120×4096 时为 251,658,304 B（约 240 MiB）。</li>
+        <li>所有多字节整数按小端；Windows x64 原生内存布局与内存映射一致。</li>
+        <li>使用 V1 的 <code>validPixels / outOfBoundsPixels</code> 作为可观测字段，但不参与 kernel 计算。</li>
+        <li>完整表包的 SHA-256 由 C# Codec 计算并存到配方；原生表包本身不带 SHA 字段，避免形成自指哈希。</li>
+      </ul>
+
+      <h3>6.2 C ABI 变化</h3>
+      <p>V2 保留以下运行期导出：<code>undist_process</code>、<code>undist_get_info</code>、<code>undist_get_error</code>、<code>undist_release</code>。
+        <code>undist_create</code>（按矩阵目录）不再作为 V2 运行期入口，改为表构建和表初始化两个能力：</p>
+      <pre><code>/* 1. 只读原始 12 个矩阵，构建紧凑表包；不创建 TRT 引擎，不传 CUDA 初始化 */
+int32_t UNDIST_CALL undist_build_table_pack(
+        const char* matrix_dir_utf8,
+        int32_t width,
+        int32_t height,
+        uint8_t** out_pack,       /* 调用方持有，用 undist_free_table_pack 释放 */
+        int64_t* out_size,
+        char* error_utf8,         /* 失败时写入 UTF-8 错误串，可为 NULL */
+        int32_t error_capacity);
+
+/* 2. 释放构建器分配的表包内存 */
+void UNDIST_CALL undist_free_table_pack(void* pack);
+
+/* 3. 从表包初始化 TRT 引擎和显存；运行期不读任何矩阵目录 */
+int32_t UNDIST_CALL undist_create_from_table_pack(
+        const uint8_t* pack,
+        int64_t pack_size,
+        const undist_options* options,
+        const char* engine_cache_path_utf8,   /* C# 仍固定传 NULL */
+        undist_ctx** out_ctx);</code></pre>
+      <ul>
+        <li><code>undist_build_table_pack</code> 只做矩阵读取和表计算，报告矩阵缺失/大小不符等错误；它返回的表包与旧路径在内存里的
+          <code>idx0 / fu / fv</code> 必须逐字节相同。</li>
+        <li><code>undist_create_from_table_pack</code> 复用现有引擎构建逻辑和 TRT 网络，仅把表来源从“文件构建”改为“表包视图”。</li>
+        <li>引擎初始化、日志、引擎缓存、主机搬运策略、<code>undist_process</code> 的行为与 V1 一致；C# 交付层仍固定 <code>log_level=0</code>、缓存 <code>null</code>。</li>
+        <li>原先的 <code>undist_host_register</code> 等未进入交付层的接口可以按 V1 源码保留为内部/离线能力，但不出现在 V2 C# 的主链路中。</li>
+      </ul>
+
+      <h3>6.3 原生错误码扩展</h3>
+      <pre><code>UNDIST_ERR_TABLE_INVALID = -12   /* 表包头/版本/长度/索引范围非法 */
+UNDIST_ERR_TABLE_VERSION = -13   /* 表包 formatVersion 或 tableVariant 不支持 */</code></pre>
+      <p>表构建阶段的矩阵缺失/大小不符继续沿用 <code>UNDIST_ERR_MATRIX_MISSING (-6)</code> / <code>UNDIST_ERR_MATRIX_SIZE (-7)</code>；
+        其它错误码保持不变。C# 的 <code>UndistErrorCode</code> 同步增加两个值，异常消息保持 UTF-8 可读。</p>
+
+      <h3>6.4 引擎内部如何接入表包</h3>
+      <ol>
+        <li><b>头部校验</b>：检查 magic、formatVersion、headerSize、width/height、variant、channels、pixelCount、payloadBytes、总长度；
+          不接受未知版本或扩展头。</li>
+        <li><b>数组视图</b>：把 <code>pack + 64</code> 解释为 <code>idx0</code> 指针，再按 N 推导 <code>fu</code>、<code>fv</code> 指针；
+          提供一个轻量的只读 TableView 供 <code>Engine::initialize</code> 使用。</li>
+        <li><b>安全性校验</b>：<code>idx0</code> 必须是 <code>N</code> 或满足四抽头可访问的范围；表头 width/height 与 pixelCount 必须自洽；
+          传入 <code>options</code> 的通道必须为 1。C# 的 <code>Undistorter</code> 在调用原生之前，另核对 Config 的 Width/Height 等于表头宽高；
+          校验失败在创建 CUDA 上下文之前返回。</li>
+        <li><b>上传</b>：CUDA 拷贝仍按 N×4 B × 3 张数组进行，和 V1 完全相同；不经过 host 端二次重排或数值转换。</li>
+        <li><b>网络</b>：<code>build_network</code> 的 tensor 名、层顺序、元素级加乘、fuse 方式不改。表只是输入数据，改变的是来源不是计算图。</li>
+        <li><b>释放</b>：引擎在初始化后不持有调用方的 host pack 指针；显存持有表。C# 退出 using 后可以正常丢弃 Config。</li>
+      </ol>
+
+      <div class="callout good">
+        <b>为什么可以保证逐像素一致：</b>如果 V2 表包里的三张数组与 V1 内存中的 <code>Tables</code> 字节完全相同，
+        且送进的是同一个 TRT 网络/同一条 CUDA 路径，那么输出由相同输入、相同表、相同 kernel 决定。
+        验收先用表包字节/SHA 证明前者，再用 40 图输出证明后者；不依赖“看起来差不多”的容差。
+      </div>
+
+      <h3>6.5 C# 侧改造</h3>
+      <table>
+        <thead><tr><th>对象</th><th>V2 形态</th></tr></thead>
+        <tbody>
+          <tr><td><code>UndistortionConfig</code></td><td>只含 TablePack、Width、Height、DeviceId；无 MatrixDir。</td></tr>
+          <tr><td><code>Undistorter</code></td><td>构造时校验 Config、固定选项、固定日志关闭、调用 <code>undist_create_from_table_pack</code>；<code>Process</code> 不变。</td></tr>
+          <tr><td><code>UndistortionTableBuilder</code></td><td>新对象：<code>BuildFromDirectory(dir, width, height)</code> 调用 <code>undist_build_table_pack</code>；返回不可变 byte[]、宽高、统计和 SHA；不创建引擎。</td></tr>
+          <tr><td><code>UndistortionInfo</code></td><td>仍显示尺寸、显存、GPU、TRT、初始化耗时；<code>InitTableMs</code> 语义改为“表包校验/上传阶段”，不再包含 12 矩阵构建。</td></tr>
+          <tr><td><code>UndistortionTiming</code></td><td>H2D / infer / D2H / total 不变。</td></tr>
+          <tr><td><code>NativeMethods</code></td><td>DllImport 改为 <code>undist_api_v2</code>；删除旧 matrixDir 创建声明，新增表构建/释放/表初始化声明。</td></tr>
+          <tr><td>Table 校验辅助</td><td>Contracts 的表头解析器与 Inference 的 C# 轻校验使用同一规范；原生层是最终安全边界。</td></tr>
+        </tbody>
+      </table>
+      <pre><code>// 运行期：不再访问矩阵目录
+var config = new UndistortionConfig
+{
+    TablePack = recipe.Calibration.TablePack,
+    Width = recipe.Calibration.Width,
+    Height = recipe.Calibration.Height,
+    DeviceId = recipe.Run.DeviceId,
+};
+using var undistorter = new Undistorter(config);
+
+// 导入期：矩阵目录只在构建表时出现
+UndistortionTableBuildResult built =
+    UndistortionTableBuilder.BuildFromDirectory(matrixDir, width, height);
+// built.Pack        → recipe.Calibration.TablePack
+// built.Sha256Hex   → recipe.Calibration.TableSha256</code></pre>
+
+      <h3>6.6 导入校验与构建错误</h3>
+      <ol>
+        <li>目录存在；12 个文件名完整：U_1..U_4、V_1..V_4、A1..A4。</li>
+        <li>Width、Height 为正整数；每个文件长度必须等于 <code>Width×Height×4</code>。</li>
+        <li>原生按 V1 算法构建表；失败返回可读错误，C# 不进入下一步。</li>
+        <li>表头检查 <code>formatVersion=1</code>、<code>tableVariant=1</code>、<code>channels=1</code>、payload 长度与 N 自洽。</li>
+        <li>C# 计算表包 SHA-256；用工整的中文错误列表汇总给界面/日志。</li>
+      </ol>
+      <p>矩阵目录可以包含其它文件，构建器只读取固定 12 个矩阵文件；不会改名、迁移或删除原始矩阵。</p>
+
+      <h3>6.7 性能与兼容性预期</h3>
+      <ul>
+        <li><b>导入</b>：读取 960 MiB 原始矩阵并构建 240 MiB 表，仍是 V1 的一次性成本；可显示忙碌状态，不能从 UI 线程同步执行。</li>
+        <li><b>启动</b>：配方加载只读 240 MiB 表包，省去 12 矩阵读取与表计算；TRT 引擎仍按需构建（约 6.7 s）。</li>
+        <li><b>运行</b>：<code>Process</code> 的 H2D/infer/D2H 路径不改，不新增每帧拷贝或格式转换。</li>
+        <li><b>兼容</b>：V2 表包是新的二进制格式，不能直接作为 V1 的矩阵目录使用；V2 不读 V1 引擎缓存，也不产出 V1 引擎缓存。</li>
+      </ul>
+    </section>
+
+    <section id="container">
+      <h2 class="sec"><span class="n">7</span>配方 .bin 容器与校验</h2>
+      <p>配方文件名约定 <code>.bin</code>，内容不是 12 个矩阵的集合，也不是 JSON 单文件，而是一个带版本与哈希的自描述容器，
+        magic 为 <code>UDR2</code>。它保存“元数据 JSON + 一个紧凑表包”。</p>
+
+      <h3>7.1 容器布局</h3>
+      <table class="small-table">
+        <thead><tr><th>偏移</th><th>长度</th><th>字段</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>0</td><td>4</td><td>magic</td><td><code>"UDR2"</code></td></tr>
+          <tr><td>4</td><td>2</td><td>containerVersion</td><td>1（u16 LE）</td></tr>
+          <tr><td>6</td><td>2</td><td>schemaVersion</td><td>1（u16 LE）；对应 <code>davisson.undistortion</code></td></tr>
+          <tr><td>8</td><td>1</td><td>metadataCodec</td><td>1 = UTF-8 JSON；V2 初版不压缩元数据</td></tr>
+          <tr><td>9</td><td>1</td><td>flags</td><td>必须为 0</td></tr>
+          <tr><td>10</td><td>2</td><td>reserved</td><td>必须为 0</td></tr>
+          <tr><td>12</td><td>4</td><td>metadataLength</td><td>UTF-8 JSON 字节数（uint32 LE）</td></tr>
+          <tr><td>16</td><td>8</td><td>tableLength</td><td>完整 UNDT 表包字节数（uint64 LE）</td></tr>
+          <tr><td>24</td><td>32</td><td>metadataSha256</td><td>对 metadata 原始字节的 SHA-256</td></tr>
+          <tr><td>56</td><td>32</td><td>tableSha256</td><td>对 table pack 原始字节的 SHA-256</td></tr>
+          <tr><td>88</td><td>metadataLength</td><td>metadata</td><td>规范 JSON（UTF-8）</td></tr>
+          <tr><td>88 + metadataLength</td><td>tableLength</td><td>table pack</td><td>UNDT v1 二进制块</td></tr>
+        </tbody>
+      </table>
+      <ul>
+        <li>文件长度必须严格等于 <code>88 + metadataLength + tableLength</code>；尾部多余字节一律拒绝。</li>
+        <li>元数据 JSON 的字段只包含 §5.1 的 Meta + Calibration 标量信息 + Run；<b>不包含</b> TablePack 的 base64、不包含任何路径。</li>
+        <li>为便于测试夹具复现，metadata 采用规范 JSON：UTF-8 无 BOM、camelCase、无缩进、字符串枚举、null 忽略；SHA 对实际写入的 metadata 字节计算。</li>
+        <li>表包独立存在于容器二进制区；JSON 中只有 <code>tableSha256 / tableBytes / 统计</code> 等摘要。</li>
+        <li>不压缩表、不压缩元数据。表压缩需要额外的 CPU 解码与验证路径，不符合本次“离线配置尽量确定、快速启动”的目标。</li>
+        <li>容器版本与 schema 版本分离；未知容器版本或 schema 版本拒绝加载，避免静默误用。</li>
+      </ul>
+
+      <h3>7.2 元数据样例</h3>
+      <pre><code>{
+  "meta": {
+    "schema": "davisson.undistortion",
+    "schemaVersion": 1,
+    "recipeId": "botong25_5120x4096",
+    "productModel": "",
+    "createdAt": "2026-12-17 13:20:00",
+    "toolVersion": "v2",
+    "notes": ""
+  },
+  "calibration": {
+    "width": 5120,
+    "height": 4096,
+    "tableVariant": 1,
+    "channels": 1,
+    "validPixels": 20890000,
+    "outOfBoundsPixels": 81520,
+    "tableBytes": 251658304,
+    "tableSha256": "…64 位十六进制…"
+  },
+  "run": {
+    "deviceId": 0
+  }
+}</code></pre>
+      <p class="muted small">示例数值仅为结构示意；valid/outOfBounds 必须以实际构建结果为准。</p>
+
+      <h3>7.3 Codec API 与加载校验</h3>
+      <pre><code>public static class UndistortionRecipeCodec
+{
+    public const string Magic = "UDR2";
+    public const ushort ContainerVersion = 1;
+    public const ushort SchemaVersion = 1;
+
+    public static byte[] ToBytes(UndistortionRecipe recipe);
+    public static UndistortionLoadedRecipe FromBytes(ReadOnlySpan&lt;byte&gt; bytes);
+    internal static void Save(UndistortionRecipe recipe, string path);  // 仅 Session.Export 调用
+    public static UndistortionLoadedRecipe LoadWithHash(string path);
+}</code></pre>
+      <p class="muted small"><code>Save</code> 不对外公开：任何用户配方的落盘必须经过 <code>Session.Export</code> 的完整校验、元数据填写与同目录原子写。
+        <code>ToBytes/FromBytes</code> 用于测试与结构校验，不构成应用写盘出口。</p>
+      <ol>
+        <li>文件长度至少为 88 B；读 magic、container/schema 版本、codec、flags、reserved、两个长度和两个 SHA。</li>
+        <li>拒绝 magic 不符（给出 “不是 UndistortionV2 配方（magic=...）”）、版本不支持、codec/flags/reserved 非法。</li>
+        <li>校验 metadataLength / tableLength 与文件实际长度；任何截断/尾部垃圾错误给出明确原因。</li>
+        <li>读取 metadata 与 table 区，分别校验 SHA-256。</li>
+        <li>解析 JSON；校验 schema/schemaVersion、字段范围、表指纹与 table pack 头/统计/宽高一致。</li>
+        <li>校验表包长度、数组区间、版本与变体；最终由原生在初始化时再次做安全校验。</li>
+        <li>返回 <code>UndistortionLoadedRecipe</code>：Recipe、文件 SHA-256、表 SHA-256。</li>
+      </ol>
+
+      <div class="callout bad">
+        <b>失败必须不破坏当前状态：</b>加载/解析失败只返回错误，不替换 Session.Draft 和批量 LoadedRecipe。
+        导出的文件读取失败不得被当成“空配方”继续运行。
+      </div>
+
+      <h3>7.4 导出与原子写</h3>
+      <ol>
+        <li>Session.Export 调用完整 Validator（含宽高、表指纹、表头、DeviceId、元数据字段长度）。</li>
+        <li>更新 Meta：schema/schemaVersion、ToolVersion、CreatedAt、RecipeId（文件名 stem）。</li>
+        <li>计算 metadata 与 table 的 SHA，组装 88 B 头 + JSON + 表。</li>
+        <li>写到目标目录下的同目录临时文件（保证原子替换），刷新后 <code>File.Move(tmp, target, overwrite: true)</code>。</li>
+        <li>成功后重新读回计算文件 SHA，更新 Session 的 DraftSourcePath / DraftSourceHash。</li>
+        <li>导出不替换批量页已加载的快照；需要批量使用新配方时用户在批量页重新加载。</li>
+      </ol>
+      <p class="muted small">导出用的同目录临时文件不是“测试临时文件”，必须与目标文件同卷才能原子替换；它会在导出成功时被改名为目标或在失败时删除。</p>
+
+      <h3>7.5 大小限制与错误消息</h3>
+      <table>
+        <thead><tr><th>限制</th><th>值</th><th>原因</th></tr></thead>
+        <tbody>
+          <tr><td>metadataLength</td><td>≤ 4 MiB</td><td>只有元数据；防止畸形文件耗尽内存</td></tr>
+          <tr><td>tableLength</td><td>≤ 2 GiB</td><td>覆盖常见高分辨率；大表不合法时尽早拒绝</td></tr>
+          <tr><td>像素数</td><td>≤ int32 最大值 − 16</td><td>继承 V1 原生索引能力限制</td></tr>
+          <tr><td>Width / Height</td><td>正整数</td><td>防止负尺寸/零尺寸</td></tr>
+          <tr><td>TableVariant</td><td>只能是 1</td><td>V2 只支持变体 F</td></tr>
+          <tr><td>Channels</td><td>只能是 1</td><td>当前算法单通道</td></tr>
+        </tbody>
+      </table>
+      <p>错误消息建议汇总为可读的中文短横线列表，例如：</p>
+      <pre><code>配方校验失败：
+ - 表包 formatVersion 不支持：期望 1，实际 2
+ - 表包 SHA-256 与容器头不一致（文件被修改或损坏）
+ - tableLength 251,658,304 与 metadata 声明的 tableBytes 251,658,240 不一致</code></pre>
+    </section>
+
+    <section id="session">
+      <h2 class="sec"><span class="n">8</span>Session、提交与落盘语义</h2>
+      <p><code>UndistortionSession</code> 是每个工作区控件的“当前工作状态”，不再有静态 <code>Current</code>。
+        它只负责配方草稿、批量冻结快照、当前就绪度和事件；不直接创建 TRT 引擎，不直接跑批量。</p>
+
+      <h3>8.1 API</h3>
+      <pre><code>namespace Undistortion.Contracts;
+
+public sealed class UndistortionSession
+{
+    public UndistortionRecipe Draft { get; private set; } = new();
+    public UndistortionRecipe? LoadedRecipe { get; private set; }
+    public string? LoadedRecipePath { get; private set; }
+    public string? LoadedRecipeHash { get; private set; }
+    public string? DraftSourcePath { get; private set; }
+    public string? DraftSourceHash { get; private set; }
+
+    public event EventHandler? Changed;
+    public event EventHandler? DraftLoaded;
+    public event EventHandler? LoadedRecipeChanged;
+
+    public UndistortionReadiness Readiness =&gt; UndistortionRecipeValidator.GetReadiness(Draft);
+    public UndistortionReadiness? LoadedReadiness =&gt; LoadedRecipe is null ? null
+        : UndistortionRecipeValidator.GetReadiness(LoadedRecipe);
+
+    // 导入/加载：整体替换草稿；失败不改变旧草稿
+    public void ReplaceDraft(UndistortionRecipe recipe, string? sourcePath = null, string? sourceHash = null);
+    // 同步便捷入口：供无 UI/测试；UI 页面使用“后台 Codec 解析 + UI 线程 ReplaceDraft”
+    public UndistortionRecipe LoadIntoDraft(string path);
+
+    // 页面只提交自己编辑的段
+    public void CommitDeviceId(int deviceId);
+    public void CommitMeta(string productModel, string notes);
+
+    // 唯一写盘出口
+    public UndistortionExportResult Export(string fullPath);
+
+    // 批量只读快照；UI 使用“后台 Codec 解析 + UI 线程 ReplaceLoadedRecipe”
+    public void ReplaceLoadedRecipe(UndistortionRecipe recipe, string path, string hashHex);
+    public UndistortionRecipe LoadForRun(string path);   // 同步便捷入口
+    public void UnloadForRun();
+
+    public void Reset();
+    public string Summary();
+}</code></pre>
+      <ul>
+        <li><code>Draft</code> 永不为 null；启动时是空配方（无表、未就绪）。空配方本身不能调试/批量/导出。</li>
+        <li><b>Session 不承担大文件 I/O 的线程切换。</b>UDR2 的 240 MiB 读取在后台用 <code>Codec.LoadWithHash</code> 完成；
+          解析成功后在 UI 线程调用 <code>ReplaceDraft</code>/<code>ReplaceLoadedRecipe</code> 提交。Session 事件只在该提交线程触发。</li>
+        <li><code>LoadIntoDraft</code>/<code>LoadForRun</code> 是“解析+提交”的同步便捷方法，只供无界面调用或测试；
+          在 UI 控件中不应在后台线程调用它们，否则会违反“事件在 UI 线程”的约定。</li>
+        <li><code>ReplaceDraft</code> 接受由 <code>UndistortionTableBuilder</code> 构造的新配方，并设置“来源为矩阵目录导入”的界面元信息；该来源不写进 Recipe。
+          成功后触发 <code>DraftLoaded</code> 与 <code>Changed</code>。</li>
+        <li>批量配方在后台解析/校验成功后调用 <code>ReplaceLoadedRecipe</code>；它只更新 Loaded* 三个字段并触发 <code>LoadedRecipeChanged</code>，不改 Draft。</li>
+        <li><code>UnloadForRun</code> 只清冻结快照并触发 <code>LoadedRecipeChanged</code>；不碰 Draft。</li>
+        <li><code>Reset</code> 清空草稿和批量快照，主要用于交互式重置/测试；不删除磁盘文件。</li>
+      </ul>
+
+      <h3>8.2 关键语义</h3>
+      <table>
+        <thead><tr><th>动作</th><th>行为</th><th>不做什么</th></tr></thead>
+        <tbody>
+          <tr><td>启动</td><td>Draft = new；没有自动载入的 <code>.bin</code>，没有 LoadedRecipe，没有 Config。</td>
+              <td>不读矩阵目录，不初始化 CUDA，不自动打开上次配方。</td></tr>
+          <tr><td>加载 .bin 到草稿</td><td>后台解析容器/验证表与元数据 → UI 线程 ReplaceDraft 整体替换 Draft；记录来源路径与文件哈希。</td>
+              <td>不初始化 TRT；不写盘；不替换批量页的 LoadedRecipe（见 §8.4）。</td></tr>
+          <tr><td>从矩阵目录新建</td><td>Pipe 构建表 → ReplaceDraft；DraftSourcePath 可为空/显示为“导入未导出”。</td>
+              <td>不自动导出 <code>.bin</code>；不保留源矩阵路径作为配方字段。</td></tr>
+          <tr><td>修改 DeviceId</td><td>Session.CommitDeviceId 写回 Draft；页面对应控件立即同步。</td>
+              <td>不自动导出；不初始化引擎，旧引擎租约在下一次操作失效。</td></tr>
+          <tr><td>修改 Meta</td><td>导出页提交 ProductModel / Notes，写进草稿。</td>
+              <td>不改 Schema、版本、表或 DeviceId。</td></tr>
+          <tr><td>导出</td><td>完整校验 → 原子写 .bin → 记录 DraftSourcePath/Hash。</td>
+              <td>不自动把新结果加载到批量页；不改变 LoadedRecipe、LoadedRecipePath、LoadedRecipeHash。</td></tr>
+          <tr><td>批量加载</td><td>后台完整校验 → UI 线程 ReplaceLoadedRecipe 设置 LoadedRecipe/Path/Hash。</td>
+              <td>不改 Draft；不触发 DraftLoaded；触发 LoadedRecipeChanged。</td></tr>
+          <tr><td>批量执行</td><td>使用 LoadedRecipe 构建临时 Config。</td>
+              <td>不读 Draft；不写配方。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>8.3 加载与替换的失败原子性</h3>
+      <p>加载配方和从矩阵目录构建表都可能失败（文件损坏、尺寸不符、表版本不支持、磁盘 I/O）。两条路径都遵循：
+        <b>先完整构建/解析，成功后再一次性替换 Draft</b>。失败时当前草稿、当前批量快照和已有界面选择保持不变，并把错误写入日志与页内提示。</p>
+
+      <h3>8.4 与 stitchMappingV2 的一个有意差异</h3>
+      <div class="callout">
+        <b>草稿和批量快照的生命周期独立。</b>stitchMappingV2 的 <code>LoadIntoDraft</code> 会卸载批量页的 LoadedRecipe；
+        本设计要求“批量只认冻结 .bin”，同时草稿是独立编辑对象。因此 <code>LoadIntoDraft/ReplaceDraft</code> 不自动卸载 LoadedRecipe。
+        只有用户在批量页更换路径、显式卸载、或替换成功后调用 UnloadForRun 时才释放。这样“边调试草稿，边保留上次冻结配方”不会互相干扰。
+      </div>
+
+      <h3>8.5 就绪度</h3>
+      <pre><code>public sealed class UndistortionReadiness
+{
+    public bool TableReady { get; init; }      // 表头、长度、宽高、指纹、variant 合法
+    public bool DebugReady { get; init; }      // TableReady + DeviceId 合法
+    public bool ExportReady { get; init; }     // 与 DebugReady 一致 + 元数据可写
+    public IReadOnlyList&lt;string&gt; Missing { get; init; }
+    public string Summary();
+}</code></pre>
+      <ul>
+        <li>空草稿：<span class="badge red">未就绪</span> 缺表。</li>
+        <li>导入表成功：表就绪，可以调试与导出。</li>
+        <li>DeviceId 为负：草稿缺运行参数；提交 API 直接拒绝，不进入该状态。</li>
+        <li><b>批量就绪度独立查询</b>：批量页使用 <code>Session.LoadedReadiness</code>（基于 LoadedRecipe），不使用 Draft.Readiness；
+          LoadedRecipe 为 null 时该属性为 null。批量页不因 Draft 的就绪度变化而误判自己的冻结配方。</li>
+        <li>就绪度只做结构与参数校验，不初始化 CUDA/TRT；真正的 GPU 设备/引擎错误在执行阶段捕获。</li>
+      </ul>
+
+      <h3>8.6 事件与页面回填</h3>
+      <pre><code>Session.DraftLoaded + Changed
+  ├─ 加载配方页：刷新摘要（来源、哈希、表统计、DeviceId）
+  ├─ 去畸变调试页：刷新草稿摘要、设备号、禁用/启用运行
+  ├─ 导出配方页：刷新草稿摘要与表指纹
+  ├─ 批量测试页：不监听 DraftLoaded；只监听自己的 LoadedRecipe 状态
+  └─ 主工作区：刷新标题/底栏/就绪度
+
+Session.LoadedRecipeChanged
+  ├─ 批量测试页：刷新 LoadedReadiness、只读配方摘要、清空旧结果/允许重新预检
+  └─ 宿主：可观察批量快照变化；不影响 Draft 页面
+
+Session.Changed
+  ├─ 页面内部提交时广播到其他页面（用 _applying 防回写）
+  └─ 只更新内存草稿，不触发磁盘写入</code></pre>
+      <ul>
+        <li>页面不互相直接调用，统一通过 Session 的事件和提交 API 同步。</li>
+        <li>页面中的编辑控件设置值时会加 <code>_applying</code> 防循环标志。</li>
+        <li>任何“试验性运行”都不改变 Recipe，除非页面明确调用 CommitDeviceId / CommitMeta。</li>
+      </ul>
+
+      <h3>8.7 Session 的构造与重置</h3>
+      <ul>
+        <li>构造函数无隐藏全局数据：<code>new UndistortionSession()</code> 即可得到空工作状态；Codec 是静态服务。</li>
+        <li>App 为整个主窗口创建一个 Session；一个嵌入多个工作区控件的外部宿主为每个控件创建一个 Session。</li>
+        <li>Session 不持有 Pipe、图像查看器或 TRT 句柄，避免生命周期和 UI 耦合。</li>
+        <li>关闭窗口时不保存 Draft；若用户需要保留，必须在关闭前导出。UI 状态可以保存最近路径，但不恢复草稿。</li>
+      </ul>
+    </section>
+
+    <section id="gui">
+      <h2 class="sec"><span class="n">9</span>GUI 总架构：工作区控件与 App</h2>
+      <p>GUI 不再是一个巨大 MainWindow，而是“完整工作区控件 + 薄 App”。外部宿主只要实例化这个控件并注入 Session，
+        就获得四页、图像查看、日志和状态；<code>Undistortion.GUI.App</code> 只是内置的主窗口壳。</p>
+
+      <h3>9.1 工作区控件</h3>
+      <pre><code>namespace Undistortion.GUI;
+
+public sealed class UndistortionWorkspaceOptions
+{
+    public string DataRoot { get; init; } = "";
+    public string RecipeRoot =&gt; Path.Combine(DataRoot, "recipes");
+    public string TempRoot { get; init; } = "";
+    public string SettingsPath { get; init; } = "";
+    public int TempRetentionDays { get; init; } = 7;
+
+    // 开发目录/部署目录的默认解析（内部使用 UndistortionDataPaths.Resolve）
+    public static UndistortionWorkspaceOptions Resolve();
+}
+
+public sealed class UndistortionWorkspaceControl : UserControl
+{
+    public UndistortionWorkspaceControl(UndistortionSession session,
+                                         UndistortionWorkspaceOptions options);
+
+    public UndistortionSession Session { get; }
+    public Task LoadRecipeIntoDraftAsync(string path);
+    public Task BuildDraftFromMatrixDirectoryAsync(string directory, int width, int height);
+    public void SelectPage(UndistortionPageKey key);
+
+    public event EventHandler&lt;UndistortionRunCompletedEventArgs&gt;? RunCompleted;
+}</code></pre>
+      <ul>
+        <li><b>完整工作区</b>：左侧图像查看器、右侧四页签、顶部工具栏、底部状态/进度、可收起的悬浮日志，全部由控件自身提供。</li>
+        <li><b>注入式</b>：Session 由宿主提供；控件不访问静态单例，也不在构造时偷偷从磁盘加载配方。</li>
+        <li><b>事件</b>：页面通过内部 UiBus 更新图像/日志/状态；宿主可以通过 <code>Session</code> 事件或控件事件观察结果，但不直接持有 WPF 内部对象。</li>
+        <li><b>多实例</b>：同一进程可创建多个 Session + 控件；它们各自持有草稿、批量快照与（按需）TRT 资源。显存与 CUDA 设备数仍受硬件限制。</li>
+        <li><b>UI 线程</b>：Session 的提交/事件按 UI 线程设计；重 I/O、建表、建引擎和批处理在后台 Task 中进行，结果回 UI 线程提交。</li>
+      </ul>
+
+      <h3>9.2 工作区窗格</h3>
+      <pre><code>┌────────────────────────────────────────────────────────────────────────────────────┐
+│ 去畸变工作台   草稿: 未导出 / botong25    表: 5120×4096 · 240 MiB    [清空 tmp] [日志] │
+├───────────────────────────────────────────┬────────────────────────────────────────┤
+│ 左侧图像区                                 │ 右侧页签                                │
+│  [原图] [结果]   [适应窗口] [1:1]            │ [加载配方] [去畸变调试] [导出配方] [批量测试] │
+│                                           │                                        │
+│             灰度图像 / 结果预览              │   页内控件与结果表格                     │
+│           （调试页运行时出现）                │                                        │
+│                                           │                                        │
+├───────────────────────────────────────────┴────────────────────────────────────────┤
+│ 状态：配方就绪 / 缺表 · 上次结果: 4.9 ms                    进度 [==========]       │
+└────────────────────────────────────────────────────────────────────────────────────┘
+        ┌──────────────────────────── 悬浮日志（可收起，默认叠在左图上方） ─────────────────┐
+        │ [recipe] 已载入 botong25.bin（表 240 MiB, 5120×4096, device=0）                    │
+        │ [debug] 初始化完成：TRT 10.14.1, GPU=RTX 5060...                                  │
+        └──────────────────────────────────────────────────────────────────────────────────┘</code></pre>
+      <ul>
+        <li>图像查看器支持缩放、平移、适应窗口、1:1；调试页完成一次运行后可在“原图 / 结果”之间切换。</li>
+        <li>输入只有灰度，不需要通道选择；显示时按 WPF 位图转换，不修改原始 Mat 数据。</li>
+        <li>底部状态栏显示就绪度、当前草稿/批量快照摘要、上一动作状态和进度；“暂停/继续”等与本次任务无关的功能不出现。</li>
+        <li>悬浮日志默认折叠，可由工具栏“日志”开关；预检/建表/执行/失败会写入，界面不堆积重复模态弹窗。</li>
+      </ul>
+
+      <h3>9.3 四个页面</h3>
+      <table>
+        <thead><tr><th>顺序</th><th>页面</th><th>输入</th><th>动作</th><th>读/写对象</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>加载配方</td><td>.bin 路径；或矩阵目录 + 宽高</td><td>加载到草稿 / 构建新草稿</td><td>写 Session.Draft（整体替换），不写盘</td></tr>
+          <tr><td>2</td><td>去畸变调试</td><td>当前草稿、DeviceId、单张图像</td><td>预检、单图处理、另存结果</td><td>读 Draft，调用 Pipe；仅 DeviceId 可提交</td></tr>
+          <tr><td>3</td><td>导出配方</td><td>当前草稿、元数据、输出路径</td><td>校验并原子写 .bin</td><td>唯一配方写盘出口</td></tr>
+          <tr><td>4</td><td>批量测试</td><td>冻结 .bin、图像根、输出根、可选参考根+档位</td><td>只读加载、预检、执行、比对、生成报告</td><td>只读 LoadedRecipe；不碰 Draft</td></tr>
+        </tbody>
+      </table>
+
+      <h3>9.4 App 的职责</h3>
+      <ol>
+        <li>解析数据根（§4.5），创建要注入的 <code>UndistortionSession</code> 与 <code>UndistortionWorkspaceOptions</code>。</li>
+        <li>创建 <code>UndistortionWorkspaceControl</code>，放到自己的窗口里。</li>
+        <li>保存/恢复窗口尺寸、位置、最大化状态；工作区内部页签/分隔条由控件自己恢复。</li>
+        <li>关闭时保存 UI 状态，不保存草稿；如果有正在进行的长操作，按控件提供的 Busy 状态提示/等待。</li>
+        <li>不实现配方加载、引擎初始化、批量逻辑——这些都在 GUI/Pipe 里。</li>
+      </ol>
+      <pre><code>// App 里的典型装配（示意）
+var options = UndistortionWorkspaceOptions.Resolve();
+var session = new UndistortionSession();
+var workspace = new UndistortionWorkspaceControl(session, options);
+MainWindow = new MainWindow(workspace);
+// 外部宿主可以用完全相同的方式，把 workspace 放进自己的窗口/面板</code></pre>
+
+      <h3>9.5 UI 状态与算法配置的边界</h3>
+      <table>
+        <thead><tr><th>项目</th><th>存哪里</th><th>是否进入配方</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>窗口几何</td><td><code>data/settings.json</code>（App 写）</td><td>否</td><td>不进入 Recipe 或 Config。</td></tr>
+          <tr><td>当前页签、左右分隔条、日志显隐</td><td>settings.json（工作区写）</td><td>否</td><td>只是界面状态。</td></tr>
+          <tr><td>最近配方/图片/目录、比对档位、上次导入宽高</td><td>settings.json</td><td>否</td><td>作为表单默认值和路径记忆；不自动加载，不改当前草稿。</td></tr>
+          <tr><td>当前草稿、表、DeviceId、ProductModel、Notes</td><td>仅 Session/内存</td><td>是（导出后）</td><td>必须由用户显式加载/导入；关闭不保存。</td></tr>
+          <tr><td>批量 LoadedRecipe</td><td>仅 Session/内存</td><td>否（它本身是冻结配方）</td><td>只由 ReplaceLoadedRecipe（或同步 LoadForRun）设置；不恢复、不自动替换。</td></tr>
+          <tr><td>TRT 引擎句柄</td><td>执行资源（Pipe/页）</td><td>否</td><td>按配置键复用，不作为配置持久化。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>9.6 截图式界面原则</h3>
+      <ul>
+        <li>信息密度参考 stitchMapping V2：左图右页、顶部一条工具栏、底部状态；不使用嵌套多级窗口。</li>
+        <li>页面内摘要使用“配方/表/设备/来源”的只读面板；编辑控件旁直接显示校验条件，错误在页内展开并写日志。</li>
+        <li>危险动作（导出覆盖、清空 tmp）需要确认；普通失败不弹多个 MessageBox。</li>
+        <li>长操作显示忙碌状态和不可操作区域；批处理显示当前图像计数/进度。取消采用协作式：批处理在当前图像完成后停止。</li>
+        <li>下拉/文本/按钮都只面向用户任务，不暴露 <code>idx0/fu/fv</code> 等不可手改的原始数组。</li>
+      </ul>
+
+      <h3>9.7 不放进界面的能力</h3>
+      <ul>
+        <li>不提供矩阵目录初始化运行；不显示“以目录运行”的开关。</li>
+        <li>不提供多标定集选择、不同分辨率热切换、运行期 DeviceId 临时覆盖。</li>
+        <li>不提供“边跑批量边改草稿”的联动；批量页没有模式选择，也没有草稿引用。</li>
+        <li>不提供 JPEG 等有损输出选项作为批量默认；输出格式由无损输入格式决定（§14）。</li>
+      </ul>
+    </section>
+
+    <section id="loadpage">
+      <h2 class="sec"><span class="n">10</span>页面一：加载配方</h2>
+      <p>本页是工作流的起点，也是唯一把“原始 12 矩阵目录”变成可编辑配方的入口。它只负责把有效的配方草稿放进 Session，不保存到磁盘。</p>
+
+      <h3>10.1 页面布局</h3>
+      <pre><code>┌ 加载配方 ──────────────────────────────────────────────────────────────┐
+│ ① 从配方 .bin 加载                                                     │
+│   配方路径 [____________________________________] [浏览…]               │
+│   [加载到草稿]                                                         │
+├────────────────────────────────────────────────────────────────────────┤
+│ ② 从矩阵目录新建配方                                                   │
+│   矩阵目录 [____________________________________] [浏览…]               │
+│   宽 [5120]   高 [4096]   设备号: 0（导入后可到调试页修改）               │
+│   [构建紧凑表并载入草稿]  ⚠ 需要读取 12 个矩阵，耗时较长，请等待           │
+├────────────────────────────────────────────────────────────────────────┤
+│ 当前草稿摘要                                                           │
+│ 来源: 未导出草稿 / D:\...\botong25.bin    文件SHA: ...                   │
+│ 就绪度: [表就绪]  宽高: 5120×4096  表: 240 MiB  valid: ...  越界: ...      │
+│ 表SHA: ...   variant: F / 1ch  DeviceId: 0                            │
+│ [提示错误区域]                                                          │
+└────────────────────────────────────────────────────────────────────────┘</code></pre>
+
+      <h3>10.2 两种来源</h3>
+      <table>
+        <thead><tr><th>来源</th><th>操作</th><th>结果</th></tr></thead>
+        <tbody>
+          <tr><td>现成配方</td><td>选择 <code>.bin</code> → 浏览/加载；后台调用 <code>Codec.LoadWithHash</code>，UI 线程调用 <code>Session.ReplaceDraft</code>。</td>
+              <td>解析容器与表、校验 SHA/版本/尺寸，整体替换 Draft；来源路径与文件 SHA 写入 Session 的非配方字段。</td></tr>
+          <tr><td>12 矩阵目录</td><td>选择目录，填写宽/高，点“构建紧凑表并载入草稿”。</td>
+              <td>Pipe 在后台调用原生 TableBuilder 构建紧凑表 → 构造 Recipe → UI 线程 Session.ReplaceDraft。DraftSourcePath 可为空/显示“未导出”。</td></tr>
+        </tbody>
+      </table>
+      <ul>
+        <li>从矩阵目录构建时，宽高是必填输入：矩阵文件只体现 <code>W×H×4</code> 的总字节数，不能唯一确定 W 与 H。</li>
+        <li>宽高输入框记住上次成功值作为表单默认；不是当前配方配置。只有“构建成功”时才写进新配方。</li>
+        <li>导入后面的 <code>.bin</code> 或矩阵目录草稿没有“未保存修改”自动保存；构建/替换只改变内存，直到导出。</li>
+        <li>与 stitchMappingV2 一致，成功加载/构建会整体替换当前草稿且不弹“未保存”确认；需要保留当前草稿时先到导出页保存。</li>
+        <li>导入不初始化 TRT/CUDA；GPU 设备、引擎构建留到调试/批量执行时进行。</li>
+        <li>加载/构建失败时保留旧草稿；成功时整体替换。页面会明确显示“已替换当前草稿”。</li>
+      </ul>
+
+      <h3>10.3 从矩阵目录构建的校验</h3>
+      <ol>
+        <li>宽、高必须为正整数，建议与图像分辨率一致。</li>
+        <li>目录存在；必需 12 个文件名齐全；不能把某个配方 <code>.bin</code> 当成矩阵目录。</li>
+        <li>每个文件大小都等于 <code>W×H×4</code>；否则列出具体文件名与实际/期望字节数。</li>
+        <li class="warn-t">W×H 与 H×W 的总文件字节数相同，文件大小无法识别“宽高写反”。导入时必须按相机实际宽高方向填写；
+          运行时与图像尺寸的核对会兜底发现这种错误。</li>
+        <li>原生构建表；失败时返回原生错误码和可读消息。</li>
+        <li>C# 对完整表包计算 SHA-256，读出统计和表头，确认 64 B 头与容器元数据一致。</li>
+        <li>生成新 Recipe：<code>Meta.ToolVersion=v2</code>、<code>Run.DeviceId=0</code>、<code>TableSha256</code>、宽高、表字节；Meta.RecipeId 留空，导出时取文件名。</li>
+      </ol>
+      <div class="callout">
+        <b>为什么矩阵目录路径不进入配方：</b>表包已经自包含、校验后可直接初始化；源目录只在导入过程中读取一次。
+        若以后想重新生成表，需要重新选择矩阵目录，而不是依赖配方里保存的路径。这样配方移动、拷贝和交付到另一台机器都不会失效。
+      </div>
+
+      <h3>10.4 摘要与错误展示</h3>
+      <ul>
+        <li>摘要包括：来源类型/路径（仅界面显示）、文件 SHA、宽高、表大小、variant、channels、valid/out-of-bounds 统计、表 SHA、DeviceId、可编辑的 ProductModel/Notes（空）。</li>
+        <li>就绪度显示为“表就绪/缺表/表损坏”；错误用列表形式展示，不把异常堆栈直接抛给用户。</li>
+        <li>加载失败只记日志并显示页内错误条；不改变旧草稿；不触发批量页状态变化。</li>
+        <li>从矩阵目录构建期间禁用重复点击，显示忙碌状态；构建完成后可以转到调试页，不自动开始 TRT 初始化。</li>
+        <li>矩阵目录导入与 <code>.bin</code> 加载都在后台线程执行。240 MiB 文件读取不应阻塞 UI。</li>
+      </ul>
+
+      <h3>10.5 页面不负责的事情</h3>
+      <ul>
+        <li>不导出 .bin（只由导出页做）。</li>
+        <li>不修改 DeviceId（默认 0；由调试页的可编辑字段改）。</li>
+        <li>不读入图像、不生成调试结果、不执行批量。</li>
+        <li>不把导入的矩阵目录加入“运行依赖列表”，不保存其路径到配方。</li>
+      </ul>
+    </section>
+
+    <section id="debugpage">
+      <h2 class="sec"><span class="n">11</span>页面二：去畸变调试</h2>
+      <p>调试页只用当前草稿配方处理<b>一张</b>图像，目标是快速确认“配方能加载、图像能处理、结果和耗时正常”。不比较参考图、不做批量。</p>
+
+      <h3>11.1 页面布局</h3>
+      <pre><code>┌ 去畸变调试 ────────────────────────────────────────────────────────────┐
+│ 当前草稿: botong25（未导出）  5120×4096 · 表 240 MiB · DeviceId [ 0 ▲▼] │
+│                                                                        │
+│ 输入图像 [__________________________________________] [浏览…]           │
+│ [去畸变]   [另存结果…]   [处理中: 建表/初始化/处理]                        │
+├────────────────────────────────────────────────────────────────────────┤
+│ 本次结果                                                               │
+│ 输入: 5120×4096, CV_8UC1     输出: 5120×4096, CV_8UC1                     │
+│ 耗时: H2D 0.8 ms · Infer 1.9 ms · D2H 0.8 ms · Total 4.9 ms             │
+│ 初始化: 本次/上次 ...；GPU: ...；TRT: ...；表显存: 240 MiB                 │
+│ 临时结果: data\tmp\runs\<runId>\debug\<name>.png（成功后自动清理）          │
+└────────────────────────────────────────────────────────────────────────┘
+   左侧图像区：[原图] / [结果] 切换；支持缩放、平移、适应窗口、1:1</code></pre>
+
+      <h3>11.2 输入与运行</h3>
+      <ol>
+        <li>必须先有就绪的草稿（由加载配方页导入/加载）；没有表时“去畸变”禁用。</li>
+        <li>选择图像；界面按灰度读取，宽高必须等于草稿宽高；不符直接报错，不做缩放。</li>
+        <li>点击“去畸变”：先校验配置（无 CUDA）→ 读图并校验尺寸 → 取得/创建引擎租约 → <code>Process</code> → 显示结果。</li>
+        <li>结果图直接保存在内存里供左侧查看器使用；同时按默认策略写入本次 <code>tmp</code> 运行目录下的 PNG，便于异常时取证。</li>
+        <li>结果成功后左侧可切换原图/结果；可“另存结果…”到用户选择的无损文件路径。</li>
+        <li>不提供参考图输入、逐像素比对或批量队列；那是批量页的职责。</li>
+      </ol>
+
+      <h3>11.3 DeviceId 的编辑语义</h3>
+      <ul>
+        <li>DeviceId 是配方 Run 段的一部分，显示为调试页的可编辑控件，默认 0。</li>
+        <li>控件值变化/离开焦点时校验非负并调用 <code>Session.CommitDeviceId</code>；页面收到 <code>Changed</code> 后同步（避免回写循环）。</li>
+        <li>它只进入内存草稿；导出后才写盘。导出前切换草稿，该修改丢失——这是“草稿不自动保存”的一致语义。</li>
+        <li>DeviceId 改变会使当前引擎租约失效，下次运行重新创建；不会自动重建/重新加载表。</li>
+        <li>不提供“本次运行临时覆盖”。调试页修改 DeviceId 后，下一次调试直接使用新值（仍是草稿，未导出）；
+          只有批量页已经从 <code>.bin</code> 加载了旧 DeviceId 时，才需要重新导出并重新加载冻结配方。</li>
+      </ul>
+
+      <h3>11.4 图像格式与保存</h3>
+      <ul>
+        <li>V2 初版支持无损失格式：<code>.bmp</code>、<code>.png</code>、<code>.tif</code>、<code>.tiff</code>；以灰度模式读取。</li>
+        <li>输出保存为单通道 8 位图像；临时文件与另存文件都使用无损格式，避免 JPEG 重编码改变像素。</li>
+        <li>图像尺寸/类型不符、读取失败、写入失败都显示具体路径和原因；失败保留本次 tmp 目录。</li>
+        <li>不自动把结果写回输入目录，也不覆盖输入文件；用户选择“另存”才写用户指定位置。</li>
+      </ul>
+
+      <h3>11.5 调试成功/失败与 tmp</h3>
+      <table>
+        <thead><tr><th>结果</th><th>界面</th><th>tmp</th></tr></thead>
+        <tbody>
+          <tr><td>处理成功</td><td>左侧显示结果；更新耗时/INFO；可另存。</td><td>本次运行目录清理；内存结果保留供查看/另存。</td></tr>
+          <tr><td>读图/尺寸/引擎/推理失败</td><td>错误写入页内与日志；保留上一次成功结果或清空当前结果指示。</td><td>保留本次运行目录和日志，带失败标记。</td></tr>
+          <tr><td>用户关闭/取消</td><td>未完成的单次操作不继续；不把半成品当结果。</td><td>若已开始但未成功，保留现场；控件关闭时不再继续。</td></tr>
+        </tbody>
+      </table>
+      <div class="callout">
+        <b>结果在内存里，tmp 是临时落盘物。</b>调试成功后 tmp 目录会按策略清理，但左侧查看器仍持有结果 Mat，
+        “另存结果”仍可把图像写到用户选择的位置；这不依赖 tmp 文件继续存在。
+      </div>
+    </section>
+
+    <section id="exportpage">
+      <h2 class="sec"><span class="n">12</span>页面三：导出配方</h2>
+      <p>本页是整个 GUI 唯一的配方 <code>.bin</code> 写盘出口。它不修改表、不重新构建表、不触发推理，只把当前草稿整理成可交付的容器文件。</p>
+
+      <h3>12.1 页面布局</h3>
+      <pre><code>┌ 导出配方 ──────────────────────────────────────────────────────────────┐
+│ 当前草稿: botong25（草稿）  5120×4096 · DeviceId 0 · 表SHA ...             │
+│ 用于导出的元数据                                                       │
+│   产品型号 [________________________]                                    │
+│   备注     [________________________]                                    │
+│   配方ID   botong25_5120x4096（取输出文件名）                             │
+│ 输出路径   [__________________________________] [浏览…]                   │
+│ [校验并导出配方]                                                       │
+├────────────────────────────────────────────────────────────────────────┤
+│ 导出结果: ...\data\recipes\botong25_5120x4096.bin                        │
+│ 文件SHA: ...   表SHA: ...   大小: 240.0 MiB                              │
+└────────────────────────────────────────────────────────────────────────┘</code></pre>
+
+      <h3>12.2 导出流程</h3>
+      <ol>
+        <li>页面提交元数据：<code>Session.CommitMeta(productModel, notes)</code>。</li>
+        <li>用户选择目标目录与文件名；文件名自动补 <code>.bin</code>，并校验非法字符。</li>
+        <li>调用 <code>Session.Export</code>：完整 Validator → 更新 Meta（RecipeId、CreatedAt、ToolVersion）→ Codec 组装 → 同目录临时文件 → 原子替换。</li>
+        <li>成功后重新读取目标计算文件 SHA，更新 Session.DraftSourcePath / DraftSourceHash；摘要显示结果。</li>
+        <li>不自动把新文件加载到批量页，也不自动替换 LoadedRecipe；需要批量执行时由批量页重新加载配方。</li>
+      </ol>
+
+      <h3>12.3 校验与失败</h3>
+      <ul>
+        <li>空表、缺表、宽高非法、DeviceId 负数、表指纹不匹配都拒绝导出，并列出全部缺项。</li>
+        <li>目标已存在时先确认覆盖；确认后仍用原子写，失败不会留下半截目标文件。</li>
+        <li>磁盘空间不足、目录不可写、文件名非法、源草稿被并发替换时明确报错；不改变草稿与批量快照。</li>
+        <li>RecipeId 由输出文件名自动生成，不另外接受一个与文件名不同的 ID（避免“文件叫 A、里面 RecipeId 叫 B”的混淆）。</li>
+      </ul>
+
+      <h3>12.4 导出页不做的事情</h3>
+      <ul>
+        <li>不重新导入矩阵目录；不重新构建表；不修改宽高或 DeviceId。</li>
+        <li>不自动生成批量报告；不改变批量页的配方快照。</li>
+        <li>不写矩阵目录原文件；不复制原始 12 矩阵到输出目录。</li>
+      </ul>
+
+      <h3>12.5 产物</h3>
+      <ul>
+        <li>一个 UDR2 <code>.bin</code>，默认放在 <code>data/recipes</code>，约 240 MiB（5120×4096）。</li>
+        <li>导出的文件可独立复制到另一台机器；不再需要原矩阵目录。目标机器需要 CUDA/TensorRT 和对应的 <code>undist_api_v2.dll</code>。</li>
+        <li>DeviceId 已固化在配方中；跨机器不同显卡编号时，需要在草稿页修改 DeviceId 并重新导出。</li>
+      </ul>
+    </section>
+
+    <section id="batchpage">
+      <h2 class="sec"><span class="n">13</span>页面四：批量测试</h2>
+      <p>批量页只执行冻结的 <code>.bin</code>，用于“多张图像 + 可选参考结果”的批量测试。它不读当前草稿，不导出配方，不做任何模式切换。</p>
+
+      <h3>13.1 页面布局</h3>
+      <pre><code>┌ 批量测试 ──────────────────────────────────────────────────────────────┐
+│ ① 冻结配方                                                             │
+│   配方路径 [__________________________________] [浏览…] [加载配方]        │
+│   状态: 只读 · botong25.bin · 5120×4096 · DeviceId 0 · 表SHA ...            │
+├────────────────────────────────────────────────────────────────────────┤
+│ ② 测试输入与输出                                                       │
+│   图像根目录 [____________________________________] [浏览…]               │
+│   输出目录   [____________________________________] [浏览…]               │
+│   参考目录   [____________________________________] [浏览…]  (可选)        │
+│   判定口径   (●) 严格逐像素一致  ( ) V1 历史容差       [仅在填写参考目录时可用]  │
+│   [预检]  [执行测试]  [取消]                                           │
+├────────────────────────────────────────────────────────────────────────┤
+│ ③ 产品/图像清单 / 结果表                                               │
+│   # | 相对路径 | 状态 | max|d| | diff | ge2 | PSNR | 总耗时 | 备注          │
+│   ...                                                                  │
+├────────────────────────────────────────────────────────────────────────┤
+│ 汇总: 总数/成功/处理失败/参考已比对/整批判定   平均耗时 ...               │
+└────────────────────────────────────────────────────────────────────────┘</code></pre>
+
+      <h3>13.2 冻结配方的加载与解耦</h3>
+      <ul>
+        <li>“加载配方”在后台调用 <code>Codec.LoadWithHash</code>，成功后于 UI 线程调用 <code>Session.ReplaceLoadedRecipe</code>；
+          自动完成 UDR2 解析、表校验和批量就绪校验。失败时日志列出原因，不启动执行。同步便捷入口 <code>LoadForRun</code> 仅供无 UI/测试。</li>
+        <li>批量页只使用 LoadedRecipe；不监听 DraftLoaded，也不读取当前草稿。</li>
+        <li>配方路径框由用户改变后，若与 LoadedRecipePath 不同，界面自动 UnloadForRun（保留路径文本，提示需要重新加载）。</li>
+        <li>同一路径的文件内容被外部修改时，本页不自动重新加载；需用户重新点击“加载配方”。</li>
+        <li>导出页成功导出不会自动替换本页快照；用户需要手动重新加载。</li>
+        <li>每个页面都有自己的只读状态，不显示“单图/批量模式”开关。</li>
+      </ul>
+
+      <h3>13.3 输入输出规则</h3>
+      <ul>
+        <li>图像根目录必须存在；递归扫描，按相对路径稳定排序；仅收集支持的无损图像格式（见下）。</li>
+        <li>输出目录必须指定，存在则使用，不存在则创建；<b>结果图和报告必须持久化在这里</b>。</li>
+        <li>输出保持输入根目录下的相对目录与原文件名；不采用 V1 Tools batch 的中括号改名规则。</li>
+        <li>图像根目录、输出目录和参考目录（若有）必须互不重叠：防止把输出当输入再次扫描，或覆盖参考结果。</li>
+        <li>输出目录已有文件时，在“预检/执行前”确认覆盖；同样的相对文件名会覆盖旧结果。报告文件 <code>batch_report.json</code> / <code>batch_report.csv</code> 每次覆盖为本次内容。</li>
+        <li>不自动删除用户输出目录中不属于本次清单的旧文件。</li>
+      </ul>
+      <p>参考目录可选。参考图路径按“参考根 + 输入相对路径”查找；缺失、不可读、尺寸不同都作为该图像的失败项，不静默跳过。</p>
+
+      <h3>13.4 预检与执行</h3>
+      <table>
+        <thead><tr><th>阶段</th><th>检查/动作</th><th>是否初始化 TRT</th></tr></thead>
+        <tbody>
+          <tr><td>加载配方</td><td>容器、表头、SHA、宽高、DeviceId、就绪度。</td><td>否</td></tr>
+          <tr><td>预检</td><td>图像根存在、图像清单非空/可枚举、输出可写/不重叠、参考覆盖与档位是否有效、临时根可用。</td><td>否（避免每次预检等待约 6.7 s 的引擎构建）</td></tr>
+          <tr><td>执行</td><td>确认覆盖后初始化一个引擎；顺序处理每张图；失败继续；填结果表；写输出和报告。</td><td>是，一次</td></tr>
+          <tr><td>收尾</td><td>汇总 PASS/FAIL、平均耗时、错误；写 JSON/CSV；按规则处理 tmp。</td><td>否</td></tr>
+        </tbody>
+      </table>
+      <ul>
+        <li>执行时不再让用户选择模式；使用 LoadedRecipe 的表/宽高/DeviceId。</li>
+        <li>单张处理异常（读图失败、尺寸不符、写图失败、引擎/推理异常）记录到该行，默认继续处理后续图像；批量整体标记失败。</li>
+        <li>取消采用协作式：当前正在执行的原生调用不可中断，完成后在图像边界停止；已处理结果和报告尽量保留，tmp 失败现场保留。</li>
+        <li>执行期间禁用加载新配方、修改路径和执行按钮；不阻塞 UI 线程，进度通过宿主回调更新。</li>
+      </ul>
+
+      <h3>13.5 参考比对档位</h3>
+      <table>
+        <thead><tr><th>档位</th><th>判定</th><th>用途</th></tr></thead>
+        <tbody>
+          <tr><td><b>严格（逐像素一致）</b></td><td><b>逐图：</b><code>max|d| = 0</code> 且差异像素 = 0；<b>整批：</b>每张图都逐图通过。PSNR 显示为 ∞/不计。</td>
+              <td>V1 TRT 与 V2 紧凑表路径的同机对比；本次重构的硬验收。</td></tr>
+          <tr><td><b>V1 历史容差</b></td><td><b>整批汇总：</b><code>max|d| ≤ 1</code>，总差异像素 / 总像素 ≤ 1e-5，总 ≥2 差异像素 = 0，最小 PSNR ≥ 60 dB。
+              每张图仍输出完整差异指标，但不把“单图比例”当作 V1 的最终判定。</td>
+              <td>V2 与 V1 CPU 参考对比；严格沿用 V1 Tools verify 的整批口径。</td></tr>
+        </tbody>
+      </table>
+      <ul>
+        <li>未填写参考目录时，<b>不产生 PASS/FAIL 判定</b>，只显示批量执行完成和耗时统计；报告中 verify 字段为空。</li>
+        <li>填写参考目录后，默认选择严格档；每张图都输出完整差异指标。严格档的每行与整批都必须逐图通过；历史容差档的最终 PASS/FAIL 只按整批汇总判定（见 §14.7）。</li>
+        <li>历史档的逐图指标用于定位问题；它可能显示某图“有差异”，但 V1 的最终结论仍以整批阈值及所有图像处理成功为准，二者不混用。</li>
+        <li>参考图缺失/读失败/尺寸不符：该图像记为参考失败，并记录原因；参考启用时整批为 FAIL（参考测试未全部通过）。</li>
+        <li>任何图像处理失败，整体为 FAIL；即使未使用参考目录也报告失败数量。</li>
+      </ul>
+
+      <h3>13.6 结果与报告</h3>
+      <ul>
+        <li>结果表列：序号、相对路径、处理状态、错误摘要、差异像素、max|d|、≥2 差异数、PSNR、H2D/Infer/D2H/Total、参考已比对/缺失。</li>
+        <li>汇总：总数、成功、处理失败、参考已比对/缺失数量、所选档位的整批判定、平均总耗时、总体结果。
+          严格档另可显示逐图“完全一致”数量；历史档的逐图指标只作定位，不替代整批结论。</li>
+        <li>报告写入输出目录：<code>batch_report.json</code>（完整元数据、整批 verify 汇总、逐图明细）和 <code>batch_report.csv</code>（便于筛查）。</li>
+        <li><b>处理成功但比对 FAIL</b>不是运行故障；不改变 tmp 清理策略，结果图和报告仍然写入输出目录。</li>
+        <li>“打开输出目录”按钮方便查看产物；“打开 tmp”按钮用于失败现场。</li>
+      </ul>
+
+      <h3>13.7 支持格式与初版限制</h3>
+      <ul>
+        <li>初版输入/输出去畸变图像支持 <code>.bmp</code>、<code>.png</code>、<code>.tif</code>、<code>.tiff</code>，按单通道灰度读取和写出。</li>
+        <li>不把 JPEG 纳入批量初始范围：输入需保持原文件名/扩展名，而 JPEG 重编码会改变输出像素，不能作为严格验收产物。</li>
+        <li>不做并行多引擎批处理；顺序执行是为了结果确定、显存可控和便于错误归因。</li>
+        <li>不做自动文件删除、自动归档或把输出目录设为输入目录；这些行为与“测试可复现”冲突。</li>
+      </ul>
+    </section>
+
+    <section id="pipeline">
+      <h2 class="sec"><span class="n">14</span>运行管道、批处理与报告</h2>
+      <p><code>Undistortion.Pipe</code> 把“配方 + Job”变成真实执行。它的公共入口只接收 Recipe/Config、Job DTO 和回调；
+        不操作 WPF 控件，不读 Session 之外的隐式状态。</p>
+
+      <h3>14.1 管道接口</h3>
+      <pre><code>namespace Undistortion.Pipe;
+
+public sealed record UndistortionJobContext(
+    UndistortionJobKind Kind,
+    string Input);   // 只用于确认本次操作类型/诊断；不含表、宽高或 DeviceId 覆盖
+
+public enum UndistortionJobKind { Debug, Batch }
+
+public sealed class UndistortionPipeOptions
+{
+    public string TempRoot { get; init; } = "";
+    public int TempRetentionDays { get; init; } = 7;
+}
+
+public sealed record UndistortionPreflightResult(
+    bool Ok, IReadOnlyList&lt;string&gt; Issues,
+    int ImageCount = 0, int ReferenceMissing = 0);
+
+public sealed record UndistortionProgress(
+    string Stage, int Completed, int Total);
+
+public static class UndistortionAdapters
+{
+    // 每次预检/执行临时构造；不保存到 Session/Config 缓存
+    public static UndistortionConfig BuildConfig(
+        UndistortionRecipe recipe, UndistortionJobContext job);
+}
+
+public sealed class UndistortionPipe : IDisposable
+{
+    public UndistortionPipe(UndistortionPipeOptions options);
+
+    public Task&lt;UndistortionTableBuildResult&gt; BuildTableAsync(
+        string matrixDirectory, int width, int height, ...);
+
+    public Task&lt;UndistortionRecipe&gt; BuildRecipeFromMatrixDirectoryAsync(
+        string matrixDirectory, int width, int height, ...);
+
+    public UndistortionPreflightResult PrecheckSingle(
+        UndistortionRecipe recipe, UndistortionDebugJob job);
+
+    public Task&lt;UndistortionDebugResult&gt; RunSingleAsync(
+        UndistortionRecipe recipe, UndistortionDebugJob job, ...);
+
+    public UndistortionPreflightResult PrecheckBatch(
+        UndistortionRecipe frozenRecipe, UndistortionBatchJob job);
+
+    public Task&lt;UndistortionBatchReport&gt; RunBatchAsync(
+        UndistortionRecipe frozenRecipe, UndistortionBatchJob job, ...);
+
+    // 释放引擎租约；不改变任何 Recipe/Session 数据
+    public void Dispose();
+}</code></pre>
+      <ul>
+        <li><code>BuildTableAsync</code> 只调用原生表构建器，不做 TRT 初始化。</li>
+        <li><code>Precheck*</code> 不创建 TRT 引擎，验证配方/文件结构、尺寸、目录与参考覆盖；不在预检时偷偷跑一张大图。</li>
+        <li><code>Run*</code> 构建 Config、建立/复用引擎租约、处理图像、落盘与生成报告。</li>
+        <li>所有耗时方法接受 <code>IProgress&lt;UndistortionProgress&gt;</code>、<code>Action&lt;string&gt; log</code>、<code>CancellationToken</code>；
+          UI 通过调度器更新控件，不在后台线程直接改 WPF 集合。</li>
+      </ul>
+
+      <h3>14.2 Job 与结果 DTO</h3>
+      <pre><code>public sealed record UndistortionDebugJob(
+    string ImagePath,
+    string? TempRunDirectory = null,
+    string? SaveResultPath = null);
+
+public sealed record UndistortionBatchJob(
+    string ImagesRoot,
+    string OutputRoot,
+    string? ReferenceRoot = null,
+    VerifyProfile Profile = VerifyProfile.Strict);
+
+public enum VerifyProfile { Strict, LegacyTolerance }
+
+public sealed record UndistortionDebugResult(
+    bool Ok, string Message, int Width, int Height,
+    UndistortionTiming Timing, UndistortionInfo Info,
+    string? TempResultPath);
+
+public sealed record UndistortionBatchReport(
+    UndistortionBatchSummary Summary,
+    IReadOnlyList&lt;UndistortionBatchRow&gt; Rows,
+    string JsonPath, string CsvPath);</code></pre>
+      <p>Job 不包含表、宽高或 DeviceId；它们只来自 Recipe。Job 也不允许覆盖 DeviceId。</p>
+
+      <h3>14.3 单图调试流程</h3>
+      <ol>
+        <li>页面点击运行；<code>PrecheckSingle</code> 验证草稿就绪、图像存在、按灰度读取后的尺寸等于配方宽高。</li>
+        <li>读取完整图像到 Mat；如果尺寸不符，在任何引擎初始化之前失败并释放图像。</li>
+        <li><code>BuildConfig(recipe, job)</code>：只校验/引用表、宽高、DeviceId。</li>
+        <li>取得匹配的引擎租约；不匹配则释放旧句柄，新建 <code>Undistorter</code>。首次无缓存时进行表校验、TRT 构建与上传。</li>
+        <li>调用 <code>Process(src, dst)</code>，记录 <code>LastTiming</code> 和 <code>Info</code>。</li>
+        <li>将结果写入本次 tmp 目录（成功后按策略删除），并向界面返回内存 Mat 与摘要。</li>
+        <li>用户可另存结果到指定无损路径；另存不依赖 tmp 是否清理。</li>
+      </ol>
+
+      <h3>14.4 批量执行流程</h3>
+      <ol>
+        <li>批量页使用已冻结的 <code>Session.LoadedRecipe</code>（由后台 Codec 解析 + UI 线程 ReplaceLoadedRecipe 得到；整个过程中不被页面修改）。</li>
+        <li>PrecheckBatch：验证配方、输入目录、输出目录、参考目录、清单扫描和重叠约束。</li>
+        <li>执行开始时创建本次 tmp 运行目录；收集完整清单（快照），确定排序。</li>
+        <li>构建 Config，从共享运行资源取得/复用引擎租约；已有实例时批量第一张图直接复用，批处理结束不释放（见 UNDIST-203）。</li>
+        <li>对每张图：读灰度图 → 校验尺寸 → Process → 如启用参考则读参考并比较 → 写输出文件 → 更新该行与报告缓冲。</li>
+        <li>单张异常记录到该行、继续（除非达到用户取消）；最终写出 JSON/CSV 汇总并更新 UI。</li>
+        <li>根据整体执行是否成功处理 tmp（成功清理、失败保留）；用户最终看到处理结果和参考判定。</li>
+      </ol>
+
+      <h3>14.5 批量扫描、输出与参考映射</h3>
+      <table>
+        <thead><tr><th>项</th><th>规则</th></tr></thead>
+        <tbody>
+          <tr><td>支持扩展名</td><td><code>.bmp</code>、<code>.png</code>、<code>.tif</code>、<code>.tiff</code>（不区分大小写）。</td></tr>
+          <tr><td>扫描</td><td>递归输入根，收集清单后按相对路径 <code>Ordinal</code> 排序；输出根/参考根不参与扫描。</td></tr>
+          <tr><td>输出路径</td><td><code>Path.Combine(OutputRoot, relativePath)</code>；自动创建父目录；保留原文件名和扩展名。</td></tr>
+          <tr><td>参考路径</td><td><code>Path.Combine(ReferenceRoot, relativePath)</code>；与输入图像同样按灰度读取。</td></tr>
+          <tr><td>尺寸</td><td>每张输入、参考图都验证为配方宽高；不符作为该行失败。</td></tr>
+          <tr><td>格式</td><td>输出使用输入的无损扩展名；不写 JPEG，不在文件内部做颜色重采样。</td></tr>
+          <tr><td>重叠</td><td>输入根、输出根、参考根必须两两不重叠；相同或包含关系由预检拒绝。</td></tr>
+          <tr><td>覆盖</td><td>输出已存在时先确认；实际按相对路径覆盖，避免自动删除非本次产物。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>14.6 引擎租约：资源复用，不是配置缓存（共享资源扩展见 UNDIST-203）</h3>
+      <p>TRT 引擎初始化昂贵，C# 交付层又没有把引擎缓存传原生层（与 V1 一致）。V2 采用“配置即用即弃 + 引擎按需复用”的组合。
+        实施 UNDIST-203 后，复用范围从“单管道内”扩展为“跨页面/跨管道共享”：</p>
+      <pre><code>引擎键 = (TableSha256, Width, Height, DeviceId)
+共享资源 = UndistortionRunResources（工作区默认持有；宿主可注入同一实例）
+
+调试页 / 批量页：共用同一资源；已有同键实例时直接复用，批量第一张图即可复用。
+批处理结束（成功/失败/取消）：不释放共享实例，供后续页面/批次继续复用。
+切换表/宽高/DeviceId 或宿主释放：释放旧实例；下一次使用时重建。
+紧凑表资产缓存：按表 SHA 匹配，命中时跳过 SHA/idx 全表校验。</code></pre>
+      <ul>
+        <li>资源只缓存 <code>Undistorter</code> 句柄、只读 Info 和已校验的紧凑表资产；不缓存 <code>UndistortionRecipe</code>、Config、页面编辑值。</li>
+        <li>复用前比较键；任何一项改变都释放旧句柄并重新初始化。表资产按声明的表 SHA/长度/统计匹配，并用只读字节比较拒绝“同 SHA、不同内容”的配方。</li>
+        <li>配置对象每次运行都重新构造（只做少量字段校验和引用赋值），因此“页面改了 DeviceId 但未导出”不会影响批量页冻结配方。</li>
+        <li>引擎租约中的 GPU 表是独立显存副本，原生在初始化后不保留 C# 表包指针。</li>
+        <li>共享资源由工作区/宿主统一释放；<code>UndistortionPipe.Dispose</code> 只在管道自建资源时释放。释放不改变 Session、Recipe 或已导出文件。</li>
+        <li>同一资源串行使用；批量全程持锁，调试/其它批次排队等待。未预热且批量是首个 GPU 操作时，第一张图创建一次，后续全部复用；
+          可用 <code>UndistortionRunResources.WarmUp</code> 预热以保证第一张图直接复用。</li>
+      </ul>
+
+      <h3>14.7 参考图比对</h3>
+      <pre><code>ICmp: 读两张同尺寸 CV_8UC1
+  diff      = |result - reference|
+  diffPixels = count(diff > 0)
+  maxAbsDiff = max(diff)
+  countGe2   = count(diff > 1)     // 与 V1 Tools verify 的 “≥2 差异”口径一致
+  mae        = mean(diff)
+  diffRatio  = diffPixels / pixelTotal
+  psnrDb     = (mse == 0) ? null : 10*log10(255*255/mse)
+
+Strict（逐图 + 整批）：
+  imagePassed = reference present &amp;&amp; maxAbsDiff == 0 &amp;&amp; diffPixels == 0
+  batchPassed = 所有图像处理成功 &amp;&amp; 所有图像 imagePassed
+
+LegacyTolerance（整批汇总，完全沿用 V1 Tools verify）：
+  batchPassed = 所有图像处理成功
+             &amp;&amp; 所有参考图存在且可读
+             &amp;&amp; maxAbsDiffAll &lt;= 1
+             &amp;&amp; diffPixelsTotal / pixelTotalAll &lt;= 1e-5
+             &amp;&amp; countGe2Total == 0
+             &amp;&amp; psnrMinDb &gt;= 60.0
+  psnrDb=null 在汇总时按 +∞ 处理；全批完全一致时 psnrMinDb=null，判定为通过</code></pre>
+      <ul>
+        <li>严格档按图判：<code>exactMatch=true</code> 且参考存在/可读；整批只有在每张图都通过时才 PASS。这是默认档，也是本次 V1 TRT 对比的硬验收。</li>
+        <li>历史容差档保留 V1 Tools verify 的<b>整批阈值</b>，不把 diffRatio/PSNR 错误地下放到单图；每张图仍输出差异指标，
+          便于在报告中定位是哪张图贡献了差异。</li>
+        <li><code>psnrDb=null</code> 表示 MSE=0；UI 显示“∞”，报告序列化为 null，判定时按 +∞。不使用 999 作为数学值。</li>
+        <li>没有参考目录：<code>verify=null</code>，不设置 <code>passed</code>，也不显示总体 PASS/FAIL；只报告执行结果和耗时。</li>
+        <li>参考缺失是“比对失败/整体 FAIL”而不是“跳过”；报告保留 <code>referenceMissing=true</code>。单图缺失不阻止继续处理其他图像。</li>
+      </ul>
+
+      <h3>14.8 批处理报告</h3>
+      <pre><code>{
+  "meta": {
+    "tool": "UndistortionV2",
+    "version": "v2",
+    "startedAt": "2026-12-17 13:30:00",
+    "finishedAt": "2026-12-17 13:31:10",
+    "recipePath": "D:\\...\\botong25.bin",
+    "recipeFileSha256": "…",
+    "tableSha256": "…",
+    "width": 5120, "height": 4096, "deviceId": 0,
+    "imagesRoot": "D:\\data\\raw", "outputRoot": "D:\\out",
+    "referenceRoot": "D:\\data\\golden",
+    "verifyProfile": "strict",
+    "gpu": "NVIDIA ...", "tensorrt": "10.14.1"
+  },
+  "summary": {
+    "total": 40, "processed": 40, "processingFailed": 0,
+    "verify": {
+      "enabled": true, "profile": "strict",
+      "passed": true,
+      "imagesCompared": 40, "referenceMissing": 0,
+      "pixelTotal": 838860800,
+      "diffPixels": 0, "diffRatio": 0.0,
+      "maxAbsDiff": 0, "countGe2": 0, "psnrMinDb": null
+    },
+    "overall": "PASS", "meanTotalMs": 4.94,
+    "startedAt": "...", "finishedAt": "...", "cancelled": false
+  },
+  "images": [
+    {
+      "relativePath": "A1/xxx.bmp",
+      "outputRelativePath": "A1/xxx.bmp",
+      "ok": true,
+      "error": null,
+      "width": 5120, "height": 4096,
+      "timing": { "h2dMs": 0.8, "inferMs": 1.9, "d2hMs": 0.8, "totalMs": 4.9 },
+      "verify": {
+        "referenceRelativePath": "A1/xxx.bmp",
+        "referenceMissing": false,
+        "exactMatch": true,
+        "diffPixels": 0, "maxAbsDiff": 0, "countGe2": 0,
+        "mae": 0.0, "psnrDb": null
+      }
+    }
+  ]
+}</code></pre>
+      <ul>
+        <li><code>meta</code> 记录配方路径、文件 SHA、表 SHA、图像/输出/参考根和档位，便于追溯；这些路径属于报告，不属于 Recipe。</li>
+        <li><code>summary.overall</code>：无参考时只表示执行完成/失败；有参考时由全部图像处理成功、参考完整性和所选档位共同决定。
+          <code>summary.verify</code> 是整批判定与汇总指标；严格档在每张图上给 <code>exactMatch</code>，历史档只按整批汇总判定。</li>
+        <li>CSV 列为 <code>relativePath, outputRelativePath, ok, error, width, height, timingH2dMs, timingInferMs, timingD2hMs, timingTotalMs, exactMatch, diffPixels, maxAbsDiff, countGe2, mae, psnrDb, referenceRelativePath, referenceMissing</code>。</li>
+        <li>报告文件按本次运行覆盖；用户输出目录中的其他文件不被清理。</li>
+      </ul>
+
+      <h3>14.9 失败、取消与进度</h3>
+      <table>
+        <thead><tr><th>情形</th><th>行为</th></tr></thead>
+        <tbody>
+          <tr><td>预检不通过</td><td>不初始化引擎、不写输出；界面显示错误列表。</td></tr>
+          <tr><td>单张处理失败</td><td>该行记录错误，继续下一张（除非取消）；整批为失败。</td></tr>
+          <tr><td>参考缺失/读失败</td><td>该行比对失败并记录；继续；整批为 FAIL（参考启用时）。</td></tr>
+          <tr><td>写结果图/报告失败</td><td>记录该次运行失败；保留 tmp 现场；界面报错。</td></tr>
+          <tr><td>用户取消</td><td>当前原生调用完成后停止在下一个图像边界；标记 cancelled；已写结果和报告尽量保留。</td></tr>
+          <tr><td>引擎初始化失败</td><td>无图像处理；保留 tmp；显示原生的具体错误（GPU/TRT/表版本等）。</td></tr>
+          <tr><td>验证 FAIL</td><td>批处理运行成功但测试不通过；报告与输出仍存在；tmp 不因验证 FAIL 而保留（若没有执行异常）。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>14.10 Undistortion.Tools（离线 CLI）</h3>
+      <p>保留 V1 Tools 的离线用途，但全部调用 V2 的 Pipe，避免出现第二套算法/校验逻辑：</p>
+      <pre><code>Undistortion.Tools verify --recipe &lt;recipe.bin&gt; --raw &lt;dir&gt; \
+                         [--ref &lt;golden-dir&gt;] [--out &lt;dir&gt;] \
+                         [--profile strict|legacy] [--json &lt;report.json&gt;]</code></pre>
+      <p>Tools 不提供 recipe 子命令，不直接产出用户配方；用户侧配方的唯一写盘出口仍是“导出配方”页。
+        自动化测试如需夹具，只能写入测试目录/临时目录，并明确标记为测试产物。</p>
+      <pre><code># 保留 V1 batch 的中括号改名语义，作为显式离线生产语义；
+# GUI 批量测试不做同样的改名，始终保持原文件名。
+Undistortion.Tools batch --recipe &lt;recipe.bin&gt; --raw &lt;dir&gt; --out &lt;dir&gt; \
+                        [--pattern *.bmp] [--ext .png] [--name-bracket 4]</code></pre>
+      <p>V2 的图形界面批量测试与 Tools batch 的命名规则不同是有意区分：前者是“测试/比对”，后者是继承 V1 的生产落盘工具。
+        两者共享 Pipe 的扫描、处理和比对定义，但不共享命名策略。</p>
+    </section>
+
+    <section id="tmp">
+      <h2 class="sec"><span class="n">15</span>临时目录、运行资源与清理</h2>
+      <p>所有测试运行期临时文件统一落在数据根的 <code>tmp</code> 下，便于定位与整体清除。用户指定的输出目录、导出的配方、UI 状态不是临时文件。</p>
+
+      <h3>15.1 目录结构</h3>
+      <pre><code>Algorithms/undistortionV2/data/（部署态：&lt;exe&gt;/data/）
+├─ recipes/
+│  └─ botong25_5120x4096.bin
+├─ settings.json
+└─ tmp/
+   └─ runs/
+      ├─ 20261217-133000-a1b2c3/
+      │  ├─ run.json
+      │  ├─ logs.txt
+      │  ├─ debug/
+      │  │  └─ A1_PIC_1_1.png
+      │  └─ work/                  # 仅在需要时
+      └─ 20261217-131500-deadbe/
+         ├─ run.json
+         └─ logs.txt                # 失败保留，供排查</code></pre>
+      <p class="muted small">运行目录名由时间 + 6 位随机短标识组成；同一进程并发运行、同秒启动都不会冲突。</p>
+
+      <h3>15.2 生命周期矩阵</h3>
+      <table>
+        <thead><tr><th>操作结果</th><th>tmp 运行目录</th><th>依据</th></tr></thead>
+        <tbody>
+          <tr><td>调试成功</td><td>清理</td><td>用户要求“成功删除”。结果仍保留在 UI 内存，可另存。</td></tr>
+          <tr><td>调试失败（读图/尺寸/表/引擎/推理/写临时文件）</td><td>保留</td><td>需要看日志、临时结果和错误信息。</td></tr>
+          <tr><td>批量执行成功（即使参考比对 FAIL）</td><td>清理</td><td>处理链路无异常；验证报告已持久化到输出目录。</td></tr>
+          <tr><td>批量存在处理失败行、引擎失败、报告写失败</td><td>保留</td><td>执行失败现场。</td></tr>
+          <tr><td>用户取消（未完成）</td><td>保留</td><td>未完成，不属于成功运行。</td></tr>
+          <tr><td>清理目录自身失败（文件占用/权限）</td><td>保留并写日志</td><td>不因清理失败把成功的图像处理改判为失败。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>15.3 启动清理与手动清空</h3>
+      <ul>
+        <li>应用启动时扫描 <code>tmp/runs</code>；只删除带合法 <code>run.json</code> 且创建时间超过 <code>TempRetentionDays</code>（默认 7 天）的运行目录。</li>
+        <li>工具栏“清空 tmp”在无运行任务时可用：确认后删除 <code>tmp/runs</code> 下的运行目录；不删除用户输出目录、配方、settings 或无法识别的外部文件。</li>
+        <li>如果某目录正被另一个控件实例使用，清理失败则跳过并记录，不做递归强删。</li>
+        <li>启动清理与手动清理均为“尽力而为”，不影响配方加载；权限错误显示在日志/状态栏。</li>
+        <li>tmp 根可由宿主通过 <code>UndistortionWorkspaceOptions.TempRoot</code> 指定；默认在数据根下，不得把输出目录配成 tmp。</li>
+      </ul>
+
+      <h3>15.4 不属于 tmp 的文件</h3>
+      <table>
+        <thead><tr><th>文件</th><th>位置</th><th>原因</th></tr></thead>
+        <tbody>
+          <tr><td>配方 <code>.bin</code></td><td>用户选择/recipes</td><td>正式交付物，必须在用户可见位置。</td></tr>
+          <tr><td>批量结果图、报告</td><td>用户选择的输出目录</td><td>持久测试/交付产物。</td></tr>
+          <tr><td>调试另存结果</td><td>用户选择路径</td><td>用户显式保存的产物。</td></tr>
+          <tr><td>settings.json</td><td>数据根</td><td>仅 UI 状态。</td></tr>
+          <tr><td>导出原子写临时文件</td><td>目标文件同目录</td><td>同卷才能原子替换；导出完成即消失，不是测试运行期文件。</td></tr>
+          <tr><td>原始矩阵</td><td>用户原目录</td><td>导入输入，不被移动/改写。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>15.5 run.json（建议字段）</h3>
+      <pre><code>{
+  "runId": "20261217-133000-a1b2c3",
+  "operation": "debug | batch",
+  "startedAt": "...",
+  "finishedAt": "...",
+  "outcome": "success | failed | cancelled",
+  "recipeFileSha256": "...",
+  "tableSha256": "...",
+  "deviceId": 0,
+  "imagePath": "...",
+  "imagesRoot": "...",
+  "outputRoot": "...",
+  "referenceRoot": null,
+  "error": null
+}</code></pre>
+      <p class="muted small">run.json 是诊断记录，可以包含本次 Job 路径；它不是配方，不参与任何加载/运行判断。</p>
+    </section>
+
+    <section id="host">
+      <h2 class="sec"><span class="n">16</span>控件宿主、App 与公共 API</h2>
+      <p>“GUI 作为控件，由 App 调用”的落地形式是：宿主只构造 Session、Options 和 <code>UndistortionWorkspaceControl</code>；
+        四个页面、工具栏、图像区、日志都留在控件内部。宿主也可以绕过控件，直接用 Contracts/Pipe 做无界面调用。</p>
+
+      <h3>16.1 宿主嵌入</h3>
+      <pre><code>// WPF 宿主
+var options = new UndistortionWorkspaceOptions
+{
+    DataRoot = @"D:\work\undistortion-data",
+    TempRoot = @"D:\work\undistortion-data\tmp",
+    SettingsPath = @"D:\work\undistortion-data\settings.json",
+    TempRetentionDays = 7,
+};
+var session = new UndistortionSession();
+var workspace = new UndistortionWorkspaceControl(session, options);
+HostPanel.Children.Add(workspace);
+
+// 程序化动作（可选）
+await workspace.LoadRecipeIntoDraftAsync(@"D:\recipes\botong25.bin");
+// 或者用户在控件内部操作；宿主通过 Session 事件观察草稿/批量变化</code></pre>
+      <ul>
+        <li>宿主可提供自己的窗口、菜单、停靠布局和主题；控件自带左侧图像和右侧四页。</li>
+        <li>宿主若创建多个控件，必须使用不同的 Session 和（建议）不同的数据根/settings 路径；TRT 显存需按实例预算。</li>
+        <li>宿主可以订阅 <code>session.Changed</code> / <code>DraftLoaded</code> / <code>LoadedRecipeChanged</code>，也可以通过 <code>RunCompleted</code> 事件获取运行摘要；不要直接访问页面内部控件。</li>
+        <li>WPF 控件在 UI 线程创建/更新；Pipe 的后台任务返回后由控件调度回 UI 线程。</li>
+      </ul>
+
+      <h3>16.2 App 装配</h3>
+      <pre><code>// Undistortion.GUI.App
+var options = UndistortionWorkspaceOptions.Resolve();
+var session = new UndistortionSession();
+var workspace = new UndistortionWorkspaceControl(session, options);
+var window = new MainWindow(workspace);
+window.Show();</code></pre>
+      <p>App 仅处理：窗口标题/版本、窗口大小/位置记忆、关闭保存 UI 状态、必要时注入调试日志。窗口几何存在 settings.json 的 app 段；
+        工作区的页签、分隔条、日志显隐存在 settings.json 的 workspace 段。两者都不保存算法配方。</p>
+
+      <h3>16.3 无界面调用</h3>
+      <pre><code>// 批量执行，不依赖 GUI
+var session = new UndistortionSession();
+session.LoadForRun(@"D:\recipes\botong25.bin");
+
+var job = new UndistortionBatchJob(
+    ImagesRoot: @"D:\data\raw",
+    OutputRoot: @"D:\out",
+    ReferenceRoot: @"D:\data\golden",
+    Profile: VerifyProfile.Strict);
+
+using var pipe = new UndistortionPipe(new UndistortionPipeOptions
+{
+    TempRoot = @"D:\work\undistortion-data\tmp",
+});
+var pre = pipe.PrecheckBatch(session.LoadedRecipe!, job);
+if (!pre.Ok) throw new InvalidOperationException(string.Join("\n", pre.Issues));
+
+var report = await pipe.RunBatchAsync(
+    session.LoadedRecipe!, job, progress: null, log: Console.WriteLine, token: CancellationToken.None);</code></pre>
+      <p>无界面调用同样遵守：冻结配方只读、批量用指定输出目录、可选严格/历史档、结果报告持久化、临时运行目录在 options 指定根下。</p>
+
+      <h3>16.4 公共 API 边界</h3>
+      <table>
+        <thead><tr><th>层</th><th>对外暴露</th><th>宿主是否需要</th></tr></thead>
+        <tbody>
+          <tr><td>Inference</td><td><code>Undistorter</code>、<code>UndistortionConfig</code>、<code>UndistortionTableBuilder</code>、Info/Timing/Exception</td>
+              <td>只需要算法推理的宿主使用；不懂 Recipe/UI。</td></tr>
+          <tr><td>Contracts</td><td>Recipe/Codec/Session/Validator/Readiness/DTO</td>
+              <td>需要读写配方或自己管理草稿状态的宿主使用。</td></tr>
+          <tr><td>Pipe</td><td>表构建、单图、批量、预检、比对、报告、临时目录</td>
+              <td>需要自动化或自建 UI 的宿主使用。</td></tr>
+          <tr><td>GUI</td><td><code>UndistortionWorkspaceControl</code> + Options + 页面</td>
+              <td>希望“嵌进去就有完整界面”的宿主使用。</td></tr>
+          <tr><td>GUI.App</td><td>可执行程序</td>
+              <td>只用于独立运行，不要求外部引用。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>16.5 线程与生命周期约定</h3>
+      <ul>
+        <li>Session 事件只应在 UI 线程触发；后台任务完成后由控件用 Dispatcher 回 UI 线程再提交/广播。</li>
+        <li>宿主关闭时必须释放控件：停止正在进行的等待、释放引擎租约、结束文件句柄；已开始的 trt 处理不能在原生调用中途强杀，需等待当前图像结束。</li>
+        <li>Engine 租约只在控件/Pipe 作用域内存在；Recipe/Session 不持有 TRT 句柄。</li>
+        <li>多个控件共享一张 GPU 时，多个 TRT 引擎的显存总量必须由宿主限制；同一 GPU 上多个引擎同时初始化可能失败，界面要给出明确错误。</li>
+        <li>不做进程级单例、不做跨控件共享 Session、不把 WPF Application 状态当算法配置。</li>
+      </ul>
+
+      <h3>16.6 与 App 的真实关系</h3>
+      <div class="callout">
+        <b>App 只调用控件，不反向决定控件内部逻辑。</b>页面按钮、Session 提交、Pipe 运行、引擎租约和 Log/Status 都由 GUI 库实现；
+        App 的窗口类只负责窗口生命周期。以后把 UndistortionV2 嵌到 Step 或其它上位机时，宿主可以直接引用 GUI 库并实例化控件，
+        不需要复制 App 的 MainWindow 代码。
+      </div>
+    </section>
+
+    <section id="migration">
+      <h2 class="sec"><span class="n">17</span>迁移清单与实施顺序</h2>
+      <p>建议先证明“紧凑表加载与 V1 逐像素一致”，再做 UI。否则界面完成后，任何算法路径上的偏差都会被 UI/批处理层掩盖，定位成本更高。</p>
+
+      <h3>17.1 复制 / 修改 / 新增总表</h3>
+      <table>
+        <thead><tr><th>对象</th><th>处理</th><th>关键改动</th></tr></thead>
+        <tbody>
+          <tr><td><code>Undistortion.Inference</code> 源码</td><td>复制后修改</td><td>Config 表化；TableBuilder；P/Invoke 新入口；保留 Mat 处理与异常模型。</td></tr>
+          <tr><td><code>trt</code> 原生源码</td><td>复制后修改</td><td>表包、表初始化、错误码；网络/内核不动；独立 DLL 名。</td></tr>
+          <tr><td><code>Undistortion.Test</code></td><td>复制后扩展</td><td>保留算法自检；加 table/recipe/native parity/batch tests。</td></tr>
+          <tr><td><code>Undistortion.Tools</code></td><td>复制后适配</td><td>移除 MatrixDir 运行配置；不新增用户配方写出；保留 verify/batch 的离线语义。</td></tr>
+          <tr><td><code>Undistortion.Contracts</code></td><td>新增</td><td>Recipe 模型、UDR2 Codec、Session、Validator、Readiness、DTO。</td></tr>
+          <tr><td><code>Undistortion.Pipe</code></td><td>新增</td><td>适配器、表构建调用、单图/批量、比对、报告、临时目录。</td></tr>
+          <tr><td><code>Undistortion.GUI</code></td><td>新增</td><td>完整工作区控件 + 四页 + UI 状态。</td></tr>
+          <tr><td><code>Undistortion.GUI.App</code></td><td>新增</td><td>窗口壳、Session 注入、数据根和窗口几何。</td></tr>
+          <tr><td><code>scripts / thirdpart / data</code></td><td>新增/复制</td><td>V2 构建验收脚本、独立快照 DLL、数据目录。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>17.2 实施阶段与进入条件</h3>
+      <table>
+        <thead><tr><th>阶段</th><th>产出</th><th>进入下一阶段的条件</th></tr></thead>
+        <tbody>
+          <tr><td><b>0. 工程骨架</b></td><td>V2 目录、sln、项目空壳、复制源码、原生可构建。</td>
+              <td>V2 可以构建；V1 仍可独立构建与运行。</td></tr>
+          <tr><td><b>1. 原生表能力</b></td><td>UNDT 表包、build/create-from-pack、错误码、C++ 测试。</td>
+              <td>表包尺寸/头/SHA 自洽；V2 表字节与 V1 表指纹一致；40 图 V2 vs V1 TRT 严格 0 差异。</td></tr>
+          <tr><td><b>2. C# 算法封装</b></td><td><code>UndistortionConfig</code> 表化、TableBuilder、Undistorter 新入口。</td>
+              <td>无 MatrixDir 的调用可运行；Info/Timing/错误码可用；原生互操作无泄漏。</td></tr>
+          <tr><td><b>3. 配方合同</b></td><td>Recipe、Codec、Session、Validator、Readiness。</td>
+              <td>配方 round-trip 通过；损坏、截断、版本/指纹错误被拒；加载失败不覆盖旧状态。</td></tr>
+          <tr><td><b>4. 管道与批量</b></td><td>BuildConfig、单图、批量、verify、报告、tmp、Tools CLI。</td>
+              <td>批量两种档位 PASS/FAIL 正确；批量不读草稿；临时目录策略通过。</td></tr>
+          <tr><td><b>5. GUI</b></td><td>WorkspaceControl、四页、App、UI 状态、图像/日志。</td>
+              <td>无静态 Session；宿主可注入；四页 smoke + 手动验收通过。</td></tr>
+          <tr><td><b>6. 验收与文档</b></td><td>验收报告、README、使用说明、已知限制。</td>
+              <td>§18 全部门禁通过；V1 回归基线留存。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>17.3 不迁入的兼容行为</h3>
+      <ul>
+        <li>V1 的 JSON/配置文件、settings、CLI 参数和“从矩阵目录启动”的入口不迁入 V2。</li>
+        <li>V1 引擎缓存不进入配方、不被 V2 复用；C# 交付层继续固定 null。</li>
+        <li>V1 的 <code>_frame.json</code>、模板资产、MaskTool 与本次无关，不处理。</li>
+        <li>V1 的旧批量中括号改名只保留在 Tools；GUI 批量测试始终保留相对目录与原文件名。</li>
+        <li>不把原始 12 矩阵放进配方；不保留“以后用源路径重建”的运行期依赖。</li>
+        <li>V1 的旧 <code>.bin</code> 矩阵文件本身不是 UDR2 配方；只能作为矩阵目录中的 12 个输入文件。</li>
+      </ul>
+
+      <h3>17.4 构建、部署与文件放置</h3>
+      <ul>
+        <li>解决方案：<code>Algorithms\undistortionV2\csharp\Undistortion.sln</code>，目标 <code>net8.0</code>，GUI 目标 <code>net8.0-windows</code>（UseWPF）。</li>
+        <li>原生：V2 <code>trt</code> CMake 生成 <code>undist_api_v2.dll</code>；构建脚本写入 <code>thirdpart</code> 快照并复制到 C# 输出目录。</li>
+        <li>数据：<code>data/recipes</code>、<code>data/tmp</code>、<code>data/settings.json</code>；不在版本库中提交 240 MiB 的样例配方（可提供生成版本与 SHA）。</li>
+        <li>运行库：<code>nvinfer_10.dll</code>、<code>cudart64_12.dll</code>、VC++ 运行库等由部署机器提供；不入库。</li>
+        <li>部署检查：DLL 同目录/可加载、CUDA 设备可见、TensorRT 版本正确；在错误中明确区分“缺 DLL”“无 GPU”“引擎构建失败”。</li>
+      </ul>
+
+      <h3>17.5 文档与后续入口</h3>
+      <ul>
+        <li>本文为设计基线；实施完成后已另写 <a href="../README.md">README</a> 与
+          <a href="UNDIST-202-去畸变UndistortionV2_实现与算法验收报告_20261217.html">UNDIST-202 验收报告</a>，本文不作为实施记录改写。</li>
+        <li>README 至少包含：四页流程图、首批编辑/导出/批量步骤、数据目录、临时清理策略、已知限制。</li>
+        <li>Test 入口按 <code>--v2-*</code> 命名，覆盖 native parity、recipe、session、batch、temp；GUI 提供构造/加载/批量 smoke。</li>
+        <li>初始配方建议由“加载配方”页从矩阵目录导入后导出；若要预置，则用同一原生 TableBuilder 生成，并在 README 记录表 SHA。</li>
+      </ul>
+    </section>
+
+    <section id="acceptance">
+      <h2 class="sec"><span class="n">18</span>测试与验收</h2>
+      <p>验收分两层：<b>算法一致性</b>（不能退让）和<b>工程行为</b>（配方/批处理/UI/临时目录）。所有数值测试在有 CUDA/TensorRT 的目标机器上执行；
+        历史文档里的 V1 数值只作为基线参照，最终必须在本机生成同环境的 V1 对照片。</p>
+
+      <h3>18.1 分层</h3>
+      <table>
+        <thead><tr><th>层</th><th>内容</th><th>判定</th></tr></thead>
+        <tbody>
+          <tr><td>原生 C++</td><td>UNDT 表构/读、错误码、内存生命周期、C ABI 约定</td><td>不崩溃/不泄漏；头字段与表数组自洽。</td></tr>
+          <tr><td>原生数值</td><td>V2 表构建 vs V1 表构建；V2 推理 vs V1 TRT</td><td>表指纹一致；输出逐像素 0 差异 on 40 图。</td></tr>
+          <tr><td>C# 算法封装</td><td>Config 校验、TableBuilder、Undistorter、异常/Info/Timing</td><td>不再需要 MatrixDir；错误映射准确。</td></tr>
+          <tr><td>Contracts</td><td>UDR2 round-trip、损坏/截断/哈希/版本、Session、Readiness</td><td>正例恢复，负例明确拒绝。</td></tr>
+          <tr><td>Pipe</td><td>单图、批量、参考比对、报告、取消、临时策略</td><td>输出/报告可复现；失败继续；清理符合规则。</td></tr>
+          <tr><td>GUI</td><td>工作区构造、Session 注入、四页装载、界面填空</td><td>无静态状态；核心流可走通。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>18.2 算法一致性的硬验收</h3>
+      <div class="callout good">
+        <b>三项必须同时满足：</b><br>
+        ① V2 TableBuilder 产出的 <code>idx0 / fu / fv</code> 与 V1 从同 12 矩阵构建的表逐字节相同；<br>
+        ② 在相同 CUDA/TensorRT 环境，V2 紧凑表加载路径与 V1 TRT 对同一批 40 张图输出逐像素完全相同（max|d| = 0）；<br>
+        ③ V2 输出与 V1 CPU 参考按 V1 历史容差档（整批汇总）通过（max|d|≤1、diffRatio≤1e-5、≥2 差异=0、PSNR≥60）。
+      </div>
+      <table>
+        <thead><tr><th>数据</th><th>路径（V1 基线）</th><th>用途</th></tr></thead>
+        <tbody>
+          <tr><td>12 个原始矩阵</td><td><code>Algorithms/undistortion_standaloneV0/botong25</code></td><td>V1/V2 TableBuilder 同源输入；5120×4096，各 83,886,080 B。</td></tr>
+          <tr><td>40 张原始图</td><td><code>Algorithms/undistortion_standaloneV0/demo/raw</code></td><td>V1 TRT 与 V2 严格回归。</td></tr>
+          <tr><td>40 张 V1 TRT 结果</td><td><code>Algorithms/undistortion_standaloneV0/demo/output-trt</code></td><td>仅在确认同环境/同版本后可作为对照；更稳妥是当场用 V1 重新生成。</td></tr>
+          <tr><td>40 张 CPU 参考</td><td><code>Algorithms/undistortion_standaloneV0/demo/output0</code></td><td>V1 历史容差档回归。</td></tr>
+        </tbody>
+      </table>
+      <ul>
+        <li>表指纹的比较方式：一次性由 V1 原生代码导出目标表的 SHA-256 或完整表夹具；V2 TableBuilder 必须生成相同的 SHA。该夹具不进入交付 DLL，只进入测试数据/说明。</li>
+        <li>最终验收前在目标机重新跑 V1 Tools，保留 V1 输出作为本轮基线；不要把旧 GPU/TRT 版本的既有 <code>output-trt</code> 当作唯一证据。</li>
+        <li>40 图判定严格档：每张图的 diffPixels=0、maxAbsDiff=0；汇总也应为 0。</li>
+        <li>历史文档中 V1 CPU 对比的数值可作参考：差异 4914 / 838,860,800、最大差 1、≥2 差异 0、PSNR 最小 99.47 dB；
+          本次 V2 与 CPU 的对比应保持同一算法结果口径，而不是用严格档错误地要求 CPU 与 TRT 完全相同。</li>
+      </ul>
+
+      <h3>18.3 验收场景</h3>
+      <table>
+        <thead><tr><th>编号</th><th>场景</th><th>期望</th></tr></thead>
+        <tbody>
+          <tr><td>AC-01</td><td>V2 构建：原生 + C# + GUI。</td><td>所有项目构建成功；GUI 可启动并显示四页；V1 仍可构建。</td></tr>
+          <tr><td>AC-02</td><td>V1/V2 TableBuilder 对同一 12 矩阵和宽高。</td><td>表指纹一致；表头 W/H/统计/长度正确；2560×... 小尺寸测试也应通过。</td></tr>
+          <tr><td>AC-03</td><td>V2 无矩阵路径运行：复制配方到无原始矩阵的目录/机器。</td><td>加载、调试、批量均可运行；无任何源矩阵路径依赖。</td></tr>
+          <tr><td>AC-04</td><td>V2 vs V1 TRT：40 图严格档。</td><td>全部逐像素完全一致；summary overall=PASS。</td></tr>
+          <tr><td>AC-05</td><td>V2 vs V1 CPU：40 图历史容差档。</td><td>按 V1 整批汇总阈值通过；报告记录实际差异指标。</td></tr>
+          <tr><td>AC-06</td><td>UDR2 正例：导入矩阵目录 → 导出 → 重新加载。</td><td>宽高、表 SHA、DeviceId、Meta 正确；加载不初始化 TRT。</td></tr>
+          <tr><td>AC-07</td><td>UDR2 负例：错 magic、错版本、截断、修改元数据、修改表、尾部垃圾、错误尺寸。</td><td>均明确拒绝；旧草稿不被破坏。</td></tr>
+          <tr><td>AC-08</td><td>DeviceId：修改草稿并导出；批量加载。</td><td>DeviceId 随配方保存；批量按冻结值运行；无 UI 临时覆盖。</td></tr>
+          <tr><td>AC-09</td><td>调试单图：成功、尺寸不符、无表、设备非法。</td><td>成功显示结果/耗时；失败给原因；成功清理 tmp，失败保留。</td></tr>
+          <tr><td>AC-10</td><td>批量无参考：递归、目录保持、原文件名，处理失败继续。</td><td>输出/报告按规则生成；无 PASS/FAIL 参考判定；失败行/整体失败正确。</td></tr>
+          <tr><td>AC-11</td><td>批量参考：严格/历史两档，参考缺图、尺寸不同、差异图。</td><td>严格档逐图/整批均正确；历史档整批汇总正确、逐图指标可定位；报告完整；参考失败不静默跳过。</td></tr>
+          <tr><td>AC-12</td><td>临时目录：成功、失败、取消、手动清空、旧目录清理。</td><td>符合 §15 生命周期；成功产物（输出目录/配方）不受 tmp 清理影响。</td></tr>
+          <tr><td>AC-13</td><td>UI 解耦：批量加载 .bin 后加载/新建草稿；导出成功；批量不读草稿。</td><td>批量快照不被草稿/导出自动替换；只有显式加载（ReplaceLoadedRecipe/LoadForRun）或路径改变才改变。</td></tr>
+          <tr><td>AC-14</td><td>宿主嵌入：两个 Session + 两个控件。</td><td>状态互不串；关闭一个不影响另一个的草稿/引擎租约。</td></tr>
+          <tr><td>AC-15</td><td>Tools CLI：verify、batch（从 GUI 导出的配方读取执行）。</td><td>与 Pipe 的结果一致；Tools 不产出用户配方；GUI 批量命名策略不被 Tools 的命名策略污染。</td></tr>
+          <tr><td>AC-16</td><td>异常/资源：引擎错误、缺 DLL、无 GPU、写盘失败、清理失败。</td><td>明确错误；资源释放；不把失败伪装成成功。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>18.4 建议的自动化入口</h3>
+      <pre><code># 构建
+dotnet build Algorithms\undistortionV2\csharp\Undistortion.sln -c Release
+
+# 原生与表
+scripts\build_native.ps1
+Undistortion.Test.exe --v2-table-parity --matrix &lt;botong25&gt; --width 5120 --height 4096
+Undistortion.Test.exe --v2-native-parity --recipe &lt;botong25.bin&gt; --raw &lt;demo\raw&gt; --ref &lt;v1-trt-out&gt;
+
+# 配方/会话
+Undistortion.Test.exe --v2-recipe-roundtrip
+Undistortion.Test.exe --v2-session
+Undistortion.Test.exe --v2-recipe-negative
+
+# 批量/临时目录
+Undistortion.Test.exe --v2-batch --recipe &lt;botong25.bin&gt; --raw &lt;dir&gt; --out &lt;out&gt; \
+                      --ref &lt;golden&gt; --profile strict
+Undistortion.Test.exe --v2-tmp-policy
+
+# GUI smoke
+Undistortion.GUI.App.exe --smoke
+Undistortion.GUI.App.exe --smoke-recipe &lt;botong25.bin&gt;
+Undistortion.GUI.App.exe --smoke-matrix &lt;botong25&gt; --width 5120 --height 4096</code></pre>
+      <p class="muted small">以上为建议入口名称，实施时在 Test/App 中一次性定义并写进 README。
+        自动化验收所需配方可由 GUI 导入/导出提供，也可由 Test 在测试临时目录内用同一个 TableBuilder 生成作为夹具；
+        不得写入用户的默认配方目录，也不改变“用户侧配方只有导出页写盘”的边界。</p>
+
+      <h3>18.5 性能与资源观测</h3>
+      <ul>
+        <li>记录：配方加载时间、表 SHA 时间、首次引擎初始化时间、重复运行的复用命中、单图 H2D/infer/D2H/total、批量平均耗时。</li>
+        <li>对比：V2 从紧凑表初始化应省去 V1 的 12 矩阵读取/建表阶段；引擎构建仍在，不要求达到“零初始化时间”。</li>
+        <li>内存：记录托管堆、原生 host 表、GPU 表与显存的峰值；确认 Runtime 不反复复制 TablePack；
+          如实现采用内部复制到 <code>Tables</code>，必须在验收报告中注明峰值增量，并优先改为只读视图。</li>
+        <li>稳定性：连续运行 40 图、重复导出/加载、失败后重试，观察句柄/显存/临时目录是否泄漏。</li>
+      </ul>
+
+      <h3>18.6 验收完成定义</h3>
+      <ul class="check">
+        <li>所有 AC 场景通过并保留结果文件。</li>
+        <li>V2 相对 V1 TRT 的 40 图严格差异为 0。</li>
+        <li>V2 相对 CPU 的历史容差档（整批汇总）通过，且报告口径与 V1 Tools 一致。</li>
+        <li>运行期链路中没有任何矩阵路径读取；删除/移动原始矩阵后仍可运行配方。</li>
+        <li>四个页面和完整工作区控件可由 App/宿主实例化；无静态 Session 串状态。</li>
+        <li>导出只由导出页执行；批量只读冻结配方；tmp 策略可验证。</li>
+        <li>查看本文件时四个页面顺序和职责与实现一致。</li>
+      </ul>
+    </section>
+
+    <section id="risks">
+      <h2 class="sec"><span class="n">19</span>风险、限制与实施检查表</h2>
+
+      <h3>19.1 风险与对策</h3>
+      <table>
+        <thead><tr><th>风险</th><th>影响</th><th>对策</th></tr></thead>
+        <tbody>
+          <tr><td>表序列化引入位差异/端序错误</td><td>结果变化或 GPU 表错乱</td>
+              <td>表头固定字节、LE、float32 原样；TableBuilder 复用 V1 构建代码；表指纹 + 40 图严格验收；原生校验索引。</td></tr>
+          <tr><td>为求“更快”在 C# 重算表或用 double</td><td>与 V1 结果不再一致</td>
+              <td>明确禁止；表构建必须在原生实现；C# 只搬运字节和计算 SHA。</td></tr>
+          <tr><td>240 MiB 表被反复复制</td><td>内存峰值高、启用慢</td>
+              <td>Recipe 内只存一份；Config 用 ReadOnlyMemory 引用；引擎初始化从只读视图上传；不缓存多个副本。</td></tr>
+          <tr><td>每次调试都构建 TRT 引擎</td><td>交互等待 6.7 s</td>
+              <td>Engine lease 按(表 SHA, W, H, DeviceId)复用；配方/设备变化才失效。</td></tr>
+          <tr><td>DeviceId 写入配方导致跨机器不通用</td><td>换机运行需重新导出</td>
+              <td>需求已确认；页面明确显示设备号，加载后提示来源；未来如需要再加运行期覆盖，但不在 V2 初版。</td></tr>
+          <tr><td>UDR2 文件被误当成普通矩阵 bin 或误装</td><td>加载失败/误用</td>
+              <td>magic UDR2/UNDT 分开；版本/SHA/长度严格拒绝；加载页只接受可解析的文件。</td></tr>
+          <tr><td>批量输出覆盖、参考路径重叠</td><td>误删/自引用</td>
+              <td>目录互不重叠校验；覆盖前确认；先收集清单；不自动删除无关文件。</td></tr>
+          <tr><td>批处理中途失败留下半成品</td><td>结果不可信</td>
+              <td>每行记录状态与错误；整体失败时明确标 FAIL；报告写失败也要可见；tmp 失败现场保留。</td></tr>
+          <tr><td>tmp 清理误删用户文件</td><td>数据损失</td>
+              <td>仅清理带合法 run.json 的 tmp/runs 运行目录；手动确认；输出目录/配方不在清理范围；不递归强删被占用目录。</td></tr>
+          <tr><td>UI 长操作卡死</td><td>不可用</td>
+              <td>文件读取/建表/引擎初始化/批量后台执行；UI 线程只做状态与展示；忙碌时禁用冲突按钮。</td></tr>
+          <tr><td>多实例共享 GPU</td><td>显存不足/初始化失败</td>
+              <td>每个 Session 独立；宿主显式限制实例；错误显式报告；不假装并行保证。</td></tr>
+          <tr><td>JPEG/有损格式破坏严格比对</td><td>像素被重编码</td>
+              <td>V2 初版批量/调试仅无损格式；后续若要 JPEG，必须单独定义“有损输出”并明确不能当严格产物。</td></tr>
+          <tr><td>V1/V2 原生 DLL 同名冲突</td><td>调错 ABI</td>
+              <td>V2 原生 DLL 独立命名 <code>undist_api_v2.dll</code>；V1 保持原样；部署包隔离。</td></tr>
+          <tr><td>缺少 CUDA/TRT/驱动</td><td>无法初始化</td>
+              <td>把依赖与运行库检查写进 README/错误提示；区分 DLL 缺失、GPU 不可用、引擎构建失败。</td></tr>
+          <tr><td>临时目录所在盘空间不足</td><td>调试/失败现场丢失</td><td>写失败明确报错；不把成功运行的关键结果只留在 tmp；输出/配方路径持久化。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>19.2 明确的限制</h3>
+      <ul>
+        <li><b>一配方一套表</b>：不同相机、镜头、分辨率或产品要建立不同配方。</li>
+        <li><b>一个 DeviceId</b>：配方按确认要求保存，不同显卡编号需要重新导出。</li>
+        <li><b>固定表变体 F、单通道</b>：不支持其他表变体、多通道或动态尺寸。</li>
+        <li><b>240 MiB 级配方</b>：不压缩；配方传输与存储需要留出空间。</li>
+        <li><b>不保存引擎缓存</b>：每次新进程首次使用需约 6.7 s 构建 TRT 引擎；进程内通过 UndistortionRunResources 跨调试/批量/控件复用常驻实例。</li>
+        <li><b>图片格式</b>：初版以 BMP/PNG/TIFF 等无损格式为主；JPEG 不进入严格批量验收。</li>
+        <li><b>顺序批处理</b>：不保证多卡/多实例并行吞吐；结果确定性优先。</li>
+        <li><b>不做旧 V1 兼容读取</b>：V1 settings/CLI 不是 V2 输入；矩阵目录只作为新建表的入口。</li>
+        <li><b>Tools batch 与 GUI 批量命名不同</b>：Tools 保留生产改名语义，GUI 批量测试保持原文件名。</li>
+      </ul>
+
+      <h3>19.3 实施检查表</h3>
+      <ul class="check">
+        <li>V1 目录未修改；V2 是独立工程树。</li>
+        <li>配方无 MatrixDir、无源矩阵路径、无图片/输出路径。</li>
+        <li>运行期 <code>UndistortionConfig</code> 无 MatrixDir；只含表、宽高、DeviceId。</li>
+        <li>表包格式、版本、长度和端序有原生校验；表 SHA 在 Codec 校验。</li>
+        <li>V2 TableBuilder 复用 V1 的构建算法；C# 不重计算权重。</li>
+        <li>V2 vs V1 TRT 严格 0 差异；V2 vs CPU 历史容差档通过。</li>
+        <li>配方加载失败不覆盖当前草稿；导出失败不留半截目标。</li>
+        <li>加载配方不初始化 TRT；导出不替换批量快照；批量不读草稿。</li>
+        <li>调试只做单图，批量只做冻结配方；批量参考可选且档位明确。</li>
+        <li>输出目录必须显式指定；批量输出按相对目录/原文件名。</li>
+        <li>tmp 成功清理、失败保留；可手动清空；启动清旧目录；导出原子写例外写明。</li>
+        <li>Session 为实例；无静态 Current；WorkspaceControl 可被宿主注入。</li>
+        <li>UI 状态只存 settings；不存草稿/表/DeviceId/批量配方。</li>
+        <li>多实例、无 GPU、缺 DLL、尺寸不符、参考缺失等负例已覆盖。</li>
+      </ul>
+
+      <h3>19.4 待实现阶段确认的非功能项</h3>
+      <ul>
+        <li>240 MiB 表包在目标机上的加载时间与峰值虚拟内存。</li>
+        <li>TRT 引擎租约的实测收益（首次 vs 复用）。</li>
+        <li>批量 40 图的总时间、平均耗时与逐图耗时分布。</li>
+        <li>不使用引擎缓存时的首启体验是否可接受；这是 V1 既定口径，V2 不擅自恢复。</li>
+        <li>宿主多实例/多卡环境下的显存预算和错误文案。</li>
+      </ul>
+    </section>
+
+    <section id="appendix">
+      <h2 class="sec"><span class="n">20</span>附录：问答、样例与速查</h2>
+
+      <h3>20.1 需求问答记录</h3>
+      <table class="small-table">
+        <thead><tr><th>次序</th><th>问题</th><th>确认结果</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>矩阵进配方后如何初始化？</td><td>允许改算法接口，但单像素结果不能改变。随后选择下一条的紧凑表直接加载路线。</td></tr>
+          <tr><td>2</td><td>紧凑表的形态/初始化路线</td><td><b>B. 预计算紧凑表（idx0/fu/fv）内嵌 + 原生直接加载表。</b></td></tr>
+          <tr><td>3</td><td>初始配方从哪里产生</td><td><b>A. 加载配方页同时支持 .bin 和 12 矩阵目录；目录导入后生成草稿，不自动保存。</b></td></tr>
+          <tr><td>4</td><td>宽高来源</td><td><b>A. 导入面板填写宽/高，并验证 12 个文件大小。</b></td></tr>
+          <tr><td>5</td><td>DeviceId 归属</td><td><b>B. 写入配方</b>，和 stitchMapping 的 Run.DeviceId 一样。</td></tr>
+          <tr><td>6</td><td>Session 作用域</td><td><b>B. 实例化 Session，由 App/宿主注入控件。</b></td></tr>
+          <tr><td>7</td><td>调试页范围</td><td><b>A. 单图前后对比 + 尺寸/耗时</b>，结果默认 tmp、可另存。</td></tr>
+          <tr><td>8</td><td>批量参考比对</td><td><b>A. 批处理 + 可选参考目录比对</b>，输出报告。</td></tr>
+          <tr><td>9</td><td>tmp 清理策略</td><td><b>A. 成功删、失败留、支持手动清空.</b></td></tr>
+          <tr><td>10</td><td>批量结果位置</td><td><b>A. 必须指定输出目录，结果和报告持久化。</b></td></tr>
+          <tr><td>11</td><td>批量配方来源</td><td><b>A. 只加载冻结 .bin 并只读执行，不读草稿。</b></td></tr>
+          <tr><td>12</td><td>批量扫描/命名</td><td><b>A. 递归扫描，保持相对目录与原文件名。</b></td></tr>
+          <tr><td>13</td><td>旧路径初始化接口</td><td><b>A. 运行期只接受紧凑表；独立矩阵目录→表构建接口。</b></td></tr>
+          <tr><td>14</td><td>批量比对口径</td><td><b>A. 默认严格逐像素一致，另提供 V1 历史容差档。</b></td></tr>
+          <tr><td>15</td><td>GUI 控件形态</td><td><b>A. 完整工作区控件：左图像 + 右四页 + 工具栏/状态/悬浮日志。</b></td></tr>
+          <tr><td>16</td><td>一份配方的标定套数</td><td><b>A. 一套</b>：一份配方 = 一组去畸变标定。</td></tr>
+          <tr><td>17</td><td>最终是否还有补充</td><td>没有补充，按以上方案输出设计文档。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>20.2 术语表</h3>
+      <table>
+        <thead><tr><th>术语</th><th>含义</th></tr></thead>
+        <tbody>
+          <tr><td>V1</td><td><code>Algorithms\undistortion</code>，本次重构的算法基线和对照。</td></tr>
+          <tr><td>V2</td><td><code>Algorithms\undistortionV2</code>，本次设计的工程。</td></tr>
+          <tr><td>紧凑表 / TablePack</td><td>由 12 矩阵算出的 <code>idx0/fu/fv</code> 三张数组（加 64 B UNDT 头），运行时真正的去畸变参数。</td></tr>
+          <tr><td>变体 F</td><td>当前紧凑表格式：<code>idx0 + fu + fv</code>，12 B/px。</td></tr>
+          <tr><td>Raw 矩阵</td><td>U_1..U_4、V_1..V_4、A1..A4 共 12 个列主序 float32 文件。</td></tr>
+          <tr><td>Recipe</td><td><code>UndistortionRecipe</code>，Session 持有、页面编辑、导出写 .bin 的配方草稿。</td></tr>
+          <tr><td>Config</td><td><code>UndistortionConfig</code>，由 Pipe 临时构造的基本引擎参数：表+宽高+DeviceId。</td></tr>
+          <tr><td>Session</td><td>实例化工作状态：草稿、批量快照、就绪度和事件。</td></tr>
+          <tr><td>Job</td><td>一次调试/批量的输入输出、进度、取消等运行时描述；不进入配方。</td></tr>
+          <tr><td>Engine lease</td><td>按表/宽高/设备复用的 TRT 执行资源，不是配方或运行配置。</td></tr>
+          <tr><td>Strict profile</td><td>逐像素完全一致（max|d|=0、diffPixels=0）。</td></tr>
+          <tr><td>Legacy profile</td><td>V1 Tools verify 的历史容差（max|d|≤1 等）。</td></tr>
+          <tr><td>UDR2</td><td>本项目的配方容器 magic（metadata JSON + UNDT 表包）。</td></tr>
+          <tr><td>UNDT</td><td>紧凑表包 magic（64 B 头 + 三张数组）。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>20.3 C ABI 速查</h3>
+      <table class="small-table">
+        <thead><tr><th>符号</th><th>作用</th></tr></thead>
+        <tbody>
+          <tr><td><code>undist_build_table_pack</code></td><td>读取 12 矩阵目录，输出 UNDT 表包；失败返回错误码并写错误串。</td></tr>
+          <tr><td><code>undist_free_table_pack</code></td><td>释放构建器分配的内存。</td></tr>
+          <tr><td><code>undist_create_from_table_pack</code></td><td>从表包初始化 TRT 引擎与显存；运行期不读矩阵目录。</td></tr>
+          <tr><td><code>undist_process</code></td><td>Mat 数据输入/输出，V1 语义不变。</td></tr>
+          <tr><td><code>undist_get_info</code> / <code>undist_get_error</code> / <code>undist_release</code></td><td>查询信息/错误、释放句柄。</td></tr>
+          <tr><td><code>undist_create</code></td><td>V1 的矩阵目录入口；<b>V2 运行期不导出/不使用</b>。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>20.4 关键文件与参考文档</h3>
+      <ul>
+        <li>V1 实现与基线：<code>Algorithms\undistortion\csharp\Undistortion.Inference</code>、<code>trt\</code>、
+          <code>csharp\Undistortion.Tools</code>、<code>document\UNDIST-105</code>。</li>
+        <li>参照工程：<code>Algorithms\stitchMappingV2\csharp\StitchMapping.Contracts</code>、
+          <code>StitchMapping.Pipe</code>、<code>StitchMapping.GUI</code>、<code>StitchMapping.GUI.App</code>；
+          设计：<code>document\SM-201-stitchMappingV2-统一配方与GUI重构设计_20261216.html</code>。</li>
+        <li>本文件：<code>Algorithms\undistortionV2\document\UNDIST-201-去畸变UndistortionV2_紧凑表配方与GUI重构设计_20261217.html</code>。</li>
+        <li>本文件是设计基线，不等于实现记录；本轮实现、使用说明与验收记录已分别落在 README 与 UNDIST-202。</li>
+      </ul>
+
+      <div class="callout good">
+        <b>最终结论：</b>本方案把去畸变从“每个进程读矩阵目录初始化”改成“配方内紧凑表、运行期无路径”，
+        同时保留唯一可证明一致的算法路径：原生表构建/加载的结果与 V1 逐像素一致。界面侧通过实例化 Session、
+        完整工作区控件和四个职责单一的页面，把配方草稿、运行配置、批量冻结、导出唯一出口与临时文件清理边界固定下来。
+      </div>
+    </section>
+
+    <div class="callout" style="margin:0 0 22px">
+      <b>全文完。</b>本文件：<code>Algorithms\undistortionV2\document\UNDIST-201-去畸变UndistortionV2_紧凑表配方与GUI重构设计_20261217.html</code>
+      · 依据 2026-12-17 的需求问答、对 <code>Algorithms\undistortion</code>、<code>Algorithms\stitchMappingV2</code>
+      及 V1 验收数据/文档的核对结果整理。本文件保留为设计基线；2026-12-17 已按本文在
+      <code>Algorithms\undistortionV2</code> 实施并完成算法验收，结果见
+      <a href="UNDIST-202-去畸变UndistortionV2_实现与算法验收报告_20261217.html">UNDIST-202</a>。
+    </div>
+
+  </main>
+</div>
+
+<div class="footer">UNDIST-201 · 去畸变 UndistortionV2 紧凑表配方与 GUI 重构详细设计 · 2026-12-17</div>
+<a class="toplink" href="#conclusion">↑ 顶部</a>
+<script>
+(function(){
+  var links = Array.prototype.slice.call(document.querySelectorAll('.nav-list a'));
+  var map = {};
+  links.forEach(function(a){ map[a.getAttribute('href').slice(1)] = a; });
+  if (!('IntersectionObserver' in window)) return;
+  var observer = new IntersectionObserver(function(entries){
+    entries.forEach(function(e){
+      if (!e.isIntersecting) return;
+      links.forEach(function(a){ a.classList.remove('active'); });
+      var a = map[e.target.id];
+      if (a) a.classList.add('active');
+    });
+  }, {rootMargin:'-15% 0px -75% 0px', threshold:0});
+  document.querySelectorAll('main section').forEach(function(s){ observer.observe(s); });
+})();
+</script>
+</body>
+</html>

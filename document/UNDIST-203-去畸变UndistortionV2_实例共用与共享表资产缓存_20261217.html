@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UNDIST-203 · 去畸变 UndistortionV2 实例共用与共享表资产缓存</title>
+<style>
+:root{--navy:#12263f;--blue:#2563eb;--green:#15803d;--green-soft:#ecfdf3;--amber:#b45309;--amber-soft:#fffbeb;--red:#b91c1c;--ink:#172033;--muted:#667085;--line:#e4e7ec;--bg:#f5f7fb;--card:#fff;--code:#0f172a;--radius:14px;--shadow:0 8px 28px rgba(18,38,63,.08)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);line-height:1.7;font-family:"Segoe UI","Microsoft YaHei","PingFang SC",Arial,sans-serif}
+a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+.hero{background:radial-gradient(circle at 88% 12%,rgba(37,99,235,.28),transparent 32%),linear-gradient(125deg,var(--navy),#244d7b);color:#fff;padding:32px}
+.hero-inner{max-width:1280px;margin:0 auto}.eyebrow{font-size:12px;letter-spacing:.14em;color:#9ecbff;font-weight:700}
+.hero h1{margin:8px 0;font-size:30px;line-height:1.25}.hero p{margin:0;color:#dbeafe;max-width:1000px}
+.wrap{max-width:1280px;margin:0 auto;padding:22px}
+section{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:23px 27px;margin:0 0 20px}
+h2{font-size:22px;color:var(--navy);margin:0 0 10px;display:flex;align-items:center;gap:10px}h2 .n{display:inline-flex;width:33px;height:33px;align-items:center;justify-content:center;background:var(--blue);color:#fff;border-radius:10px;font-size:14px}
+h3{font-size:16px;color:#1d3557;margin:20px 0 8px}p{margin:8px 0}ul,ol{padding-left:22px}li{margin:4px 0}
+code{font-family:Consolas,"Cascadia Mono",monospace;font-size:.92em;background:#f1f5f9;padding:1px 5px;border-radius:5px}
+pre{margin:12px 0;padding:14px;background:var(--code);color:#e6edf7;border-radius:11px;overflow:auto;font-size:12.5px;line-height:1.6}pre code{background:transparent;color:inherit;padding:0}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13px}th,td{border:1px solid var(--line);padding:9px 10px;vertical-align:top;text-align:left}th{background:#f8fafc;color:#344054}tbody tr:nth-child(even) td{background:#fcfdff}
+.grid{display:grid;gap:12px}.grid.four{grid-template-columns:repeat(4,minmax(0,1fr))}.grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.card{border:1px solid var(--line);border-radius:11px;padding:13px 14px;background:#fff}.card .k{font-size:11.5px;color:var(--muted)}.card .v{font-size:21px;font-weight:800;color:var(--navy);margin:3px 0}.card .d{font-size:11.5px;color:var(--muted)}
+.callout{border-left:4px solid var(--blue);background:#eff6ff;padding:11px 14px;border-radius:0 9px 9px 0;margin:12px 0}.callout.good{border-color:var(--green);background:var(--green-soft)}.callout.warn{border-color:var(--amber);background:var(--amber-soft)}
+.badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:var(--green-soft);color:var(--green);border:1px solid #bbf7d0}
+.flow{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}.flow .step{flex:1 1 160px;min-width:160px;background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px;position:relative}.flow .step:not(:last-child)::after{content:"→";position:absolute;right:-12px;top:50%;transform:translateY(-50%);color:var(--blue);font-weight:800;background:var(--card);padding:0 2px}.flow .step b{display:block;color:var(--navy);margin-bottom:3px}.flow .step span{font-size:12px;color:var(--muted)}
+.muted{color:var(--muted)}.small{font-size:12px}.footer{max-width:1280px;margin:0 auto;padding:8px 22px 34px;color:var(--muted);font-size:12px;text-align:center}
+@media(max-width:1000px){.grid.four,.grid.two{grid-template-columns:1fr}.hero{padding:24px 20px}section{padding:19px 17px}}
+@media print{body{background:#fff}.hero{background:#fff;color:#111}.hero p,.eyebrow{color:#333}.wrap{max-width:none;padding:0}.callout,pre,table,.card{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner">
+    <div class="eyebrow">UndistortionV2 · 共享运行资源 · 实例复用 · 2026-12-17</div>
+    <h1>UNDIST-203 · 去畸变 UndistortionV2 实例共用与共享表资产缓存</h1>
+    <p>参考 <code>Algorithms/stitchMappingV2</code> 的 <code>StitchRunResources</code> 共享 TRT 常驻实例与模板资产缓存思路，
+      在 <code>UndistortionV2</code> 中实现跨调试/批量/控件共享的 <code>UndistortionRunResources</code>，
+      使批量第一张图在已有常驻实例时直接复用，不重建 TRT 引擎、不重复校验 240 MiB 紧凑表。</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+<section>
+  <h2><span class="n">1</span>需求与结论</h2>
+  <p>原 UNDIST-202 实现中：调试页在管道内部维护一个私有调试引擎，批量每次执行通过
+    <code>using var engine = new Undistorter(config)</code> 新建引擎并在结束时释放；管道的配方校验每次都会重算表 SHA/索引。
+    结果是调试刚建好的昂贵实例无法被批量复用，批量第一张图要重新支付 TRT 初始化成本，共享资产也未跨不同 Recipe 对象复用。</p>
+  <div class="callout good">
+    <b>本次实现：</b>引入与 stitchMappingV2 对应的
+    <a href="../README.md">共享运行资源</a>
+    <code>UndistortionRunResources</code>，统一持有
+    <b>常驻 TRT 实例</b>（按表 SHA/宽高/DeviceId 复用）和
+    <b>紧凑表资产缓存</b>（按表 SHA 匹配，不重做全表 SHA/索引扫描）。
+    工作区默认持有一份资源；调试、批量、多个管道/控件可通过注入共享同一实例。
+  </div>
+  <div class="grid four">
+    <div class="card"><div class="k">批量第一张图复用</div><div class="v">true</div><div class="d">验收：调试先建实例后进入 2 图批量</div></div>
+    <div class="card"><div class="k">引擎创建次数</div><div class="v">1</div><div class="d">调试 + 批量全程只创建 1 次</div></div>
+    <div class="card"><div class="k">表资产缓存</div><div class="v">hit 6 / miss 1</div><div class="d">独立加载两个 Recipe 对象仍命中</div></div>
+    <div class="card"><div class="k">40 图严格差异</div><div class="v">0</div><div class="d">复用后 V2 仍与 V1 TRT 逐像素一致</div></div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">2</span>stitchMappingV2 参考模式</h2>
+  <table>
+    <thead><tr><th>参考实现</th><th>做法</th><th>对去畸变的映射</th></tr></thead>
+    <tbody>
+      <tr><td><code>StitchRunResources</code></td><td>由 App/MainWindow 创建，注入单拼图页、拼图映射页、批量测试页；页面之间共用同一个资源对象，内部提供 <code>Acquire()</code> 运行锁。</td>
+          <td><code>UndistortionRunResources</code> 由工作区/宿主创建并注入 <code>UndistortionPipe</code>；页面共享同一管道即可共享资源，也支持外部注入。</td></tr>
+      <tr><td><code>TrtSession</code></td><td>按画布/原点/网格/子图尺寸/DeviceId 判断是否复用；复用走 <code>stitch_set_tiles</code>，不重建引擎。</td>
+          <td>去畸变没有“换产品只换矩阵”的操作，但同表+同宽高+同 DeviceId 的引擎可直接复用；必要时重建。</td></tr>
+      <tr><td><code>TemplateAssets</code></td><td>缓存模板报告、画布、mask、选点和 frame 扫描结果；只依赖模板与 mask，与产品无关。</td>
+          <td>去畸变的“模板侧不变资产”是 <b>紧凑表</b>（idx0/fu/fv）及其校验/指纹结果；与图像/产品无关。</td></tr>
+      <tr><td>批量运行资源</td><td>批量多个产品共享资源，理想情况同一 mapper/TrtSession 跨产品复用，避免每个产品新建。</td>
+          <td>批量运行期间共享一个常驻引擎；首个产品开始前就检查是否已有可复用实例，而不是“第一个产品先建、后面才复用”。</td></tr>
+      <tr><td>线程语义</td><td>同一 TRT 实例必须串行使用，由 <code>Acquire()</code> 串行化。</td>
+          <td>同一资源加锁；调试/单图运行占一次锁，批量全程持锁防止中途被其他页面重建引擎。</td></tr>
+    </tbody>
+  </table>
+  <p class="muted small">去畸变没有 mask/模板 PNG 的 190 MB 磁盘读取，因此不需要“物化到临时目录”；对应的昂贵不变资产是 240 MiB 紧凑表和 TRT 常驻引擎。</p>
+</section>
+
+<section>
+  <h2><span class="n">3</span>实现结构</h2>
+  <h3>3.1 共享资源</h3>
+  <pre><code>// Undistortion.Pipe
+public sealed class UndistortionRunResources : IDisposable
+{
+    public int EngineCreateCount { get; }
+    public int EngineReuseCount { get; }
+    public int TableAssetHitCount { get; }
+    public int TableAssetMissCount { get; }
+    public bool LastEngineReused { get; }
+    public bool LastTableAssetCacheHit { get; }
+    public UndistortionInfo? CurrentEngineInfo { get; }
+
+    public void WarmUp(UndistortionRecipe recipe, Action&lt;string&gt;? log = null);
+    public void Dispose();
+
+    internal IDisposable Acquire();                     // 串行运行锁
+    internal UndistortionValidationResult ValidateRecipe(...);
+    internal UndistortionTableAsset GetTableAsset(...);
+    internal Undistorter EnsureEngine(UndistortionTableAsset asset,
+                                     UndistortionConfig config, ...);
+}</code></pre>
+  <p><code>UndistortionTableAsset</code> 只保存已校验的紧凑表元数据、SHA、只读表包和头部信息。它不属于 Recipe，
+    由资源对象持有；表资产缓存的生命周期与工作区/宿主一致，而不是跟随每次 Job。</p>
+
+  <h3>3.2 管道与控件</h3>
+  <pre><code>// 管道构造：可选注入共享资源；缺省自建并由管道释放
+public UndistortionPipe(UndistortionPipeOptions options,
+                        UndistortionRunResources? resources = null);
+public UndistortionRunResources Resources { get; }
+
+// 工作区控件：缺省自建，可注入以跨控件共享
+public UndistortionWorkspaceControl(UndistortionSession session,
+                                    UndistortionWorkspaceOptions options,
+                                    UndistortionRunResources? resources = null);
+public UndistortionRunResources RunResources { get; }</code></pre>
+  <ul>
+    <li>App 里一个工作区默认持有一份资源，工作区内调试页/批量页通过同一管道共享。</li>
+    <li>多宿主/多控件场景，由上层创建一份 <code>UndistortionRunResources</code> 注入给多个控件/管道，并负责最终释放。</li>
+    <li>Session 仍不持有 TRT 句柄或资源，保持“界面状态 / 配方状态 / 运行资源”分离。</li>
+  </ul>
+
+  <h3>3.3 表包只读化</h3>
+  <p><code>UndistortionCalibrationSection.TablePack</code> 从 <code>byte[]</code> 改为 <code>ReadOnlyMemory&lt;byte&gt;</code>，
+    运行配置 <code>UndistortionConfig.TablePack</code> 仍以只读内存引用同一张表，不复制 240 MiB。
+    Codec/构建器/导出代码相应改为只读 Span 读取；这使资产缓存把声明 SHA 当作表身份变得合理。</p>
+</section>
+
+<section>
+  <h2><span class="n">4</span>复用键与失效规则</h2>
+  <table>
+    <thead><tr><th>缓存对象</th><th>键 / 匹配条件</th><th>命中效果</th><th>失效/重建</th></tr></thead>
+    <tbody>
+      <tr><td><b>紧凑表资产</b></td>
+          <td>Schema/SchemaVersion、宽高、variant、channels、valid/outOfBounds、tableBytes、表 SHA；
+              并做 <code>SequenceEqual</code> 字节比较防止“同 SHA、不同内容”的伪造配方。</td>
+          <td>跳过 240 MiB 表的 SHA-256 与 idx 全表扫描，复用已校验的表对象。</td>
+          <td>表 SHA/宽高/统计/变体/通道变化，或表字节不同 → 重新走完整校验并重建资产。</td></tr>
+      <tr><td><b>TRT 常驻实例</b></td>
+          <td><code>(tableSha256, width, height, deviceId)</code> 完全一致。</td>
+          <td>不执行 <code>undist_create_from_table_pack</code>，不重建引擎/重传表，直接 <code>Process</code>。</td>
+          <td>表或宽高改变、DeviceId 改变、资源释放 → 释放旧句柄；下次使用重建。</td></tr>
+      <tr><td><b>运行锁</b></td>
+          <td>同一资源对象上的 <code>Acquire()</code>。</td>
+          <td>一个运行独占；批量期间会阻止调试/其它批次插入重建引擎。</td>
+          <td>运行结束/异常通过 using 释放。</td></tr>
+    </tbody>
+  </table>
+  <div class="callout warn">
+    <b>为什么第一张图可以复用：</b>批处理开始时不先执行 <code>new Undistorter</code>，而是通过
+    <code>Resources.EnsureEngine</code> 查询共享实例。如果调试页（或 <code>WarmUp</code>）已经用相同表/尺寸/DeviceId
+    建过实例，<code>EnsureEngine</code> 命中键并直接返回旧句柄；批量第一张图随即使用该句柄，日志与报告均标记
+    <code>EngineReusedAtFirstImage=true</code>。
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">5</span>运行流程</h2>
+  <div class="flow">
+    <div class="step"><b>加载配方</b><span>Session/Codec 校验并缓存就绪度；不初始化 TRT</span></div>
+    <div class="step"><b>调试预检</b><span>共享表资产首次 miss：完整校验并缓存</span></div>
+    <div class="step"><b>调试运行</b><span>资源无引擎 → 创建一次；得到 EngineCreateCount=1</span></div>
+    <div class="step"><b>批量预检</b><span>同一表命中缓存（不重做 240 MiB 校验）</span></div>
+    <div class="step"><b>批量第一张</b><span>EnsureEngine 命中 (表,宽高,DeviceId) → 直接复用</span></div>
+    <div class="step"><b>批处理结束</b><span>实例保留在共享资源；下一批/调试继续复用</span></div>
+  </div>
+  <pre><code>第一次操作（若之前无实例）：
+  调试/批量首张 -> EnsureEngine miss -> 创建 1 次 -> 之后全部 reuse
+
+已有调试实例（本次验收场景）：
+  调试 -> create=1
+  批量开始（第一张图前）-> EnsureEngine hit -> apply first image
+  批处理结束 -> 不 Dispose 共享实例
+  后续批量/调试 -> create 不变，reuse 继续增加</code></pre>
+  <p><b>“批量第一张图直接复用”的前提</b>是共享资源中已有匹配实例（前序调试运行或 <code>WarmUp</code>）。
+    如果批量是应用启动后的第一个 GPU 操作，第一张图仍需创建一次（TRT 引擎创建无法省略）；创建后其余图像全部复用。
+    加载配方仍不自动初始化 TRT，以保持 UNDIST-201 的“预检/加载不碰 GPU”约定。
+    需要让“纯批量入口”也满足第一张图复用，可在批量前调用 <code>UndistortionRunResources.WarmUp(recipe)</code>。</p>
+</section>
+
+<section>
+  <h2><span class="n">6</span>报告、日志与可观测性</h2>
+  <ul>
+    <li>调试结果 <code>UndistortionDebugResult</code> 增加 <code>EngineReused</code>、<code>TableAssetCacheHit</code>。</li>
+    <li>批量报告 <code>UndistortionBatchReport</code> 增加 <code>EngineReusedAtFirstImage</code>、<code>EngineCreateCount</code>、
+      <code>EngineReuseCount</code>、<code>TableAssetCacheHit/HitCount/MissCount</code>；批量页与日志会显示
+      “第一张图直接复用共享常驻实例 / 新建（本次无预热实例）”。</li>
+    <li>调试页结果显示引擎复用状态与表资产缓存状态；批量页显示 create/reuse 与表资产 hit/miss。</li>
+    <li>资源日志：<code>[assets] 紧凑表资产缓存命中/建立</code>、<code>[engine] 常驻实例复用/新建</code>。</li>
+  </ul>
+  <pre><code>{
+  "engineReusedAtFirstImage": true,
+  "engineCreateCount": 1,
+  "engineReuseCount": 1,
+  "tableAssetCacheHit": true,
+  "tableAssetHitCount": 6,
+  "tableAssetMissCount": 1
+}</code></pre>
+</section>
+
+<section>
+  <h2><span class="n">7</span>验收结果</h2>
+  <p>命令：<code>Undistortion.Test reuse --recipe &lt;bin&gt; --image &lt;图&gt; --raw &lt;2张图目录&gt; --out &lt;输出&gt; --json ...</code>
+    （已纳入 <a href="../scripts/run_acceptance.ps1">run_acceptance.ps1</a> 第 5 步）。</p>
+  <table>
+    <thead><tr><th>指标</th><th>实测</th><th>结论</th></tr></thead>
+    <tbody>
+      <tr><td>两个独立 Recipe 对象加载同表</td><td>表资产 miss=1，hit=6</td><td>按表身份共享缓存；未重复完整校验</td></tr>
+      <tr><td>调试首次运行</td><td>EngineCreateCount=1</td><td>首次建一次</td></tr>
+      <tr><td>批量第一张图</td><td>EngineReusedAtFirstImage=true；create 仍为 1</td><td><span class="badge">PASS</span> 直接复用</td></tr>
+      <tr><td>批量表资产</td><td>TableAssetCacheHit=true</td><td>批量未重新建立表资产</td></tr>
+      <tr><td>批量图像数</td><td>2（PIC_1_1 / PIC_1_2）</td><td>后续图像复用同一常驻实例</td></tr>
+      <tr><td>参考证据</td><td><a href="data/accept_reuse_summary.json">accept_reuse_summary.json</a>、
+        <a href="data/accept_reuse_batch_report.json">accept_reuse_batch_report.json</a></td><td>可复查</td></tr>
+    </tbody>
+  </table>
+  <h3>7.1 算法一致性未受影响</h3>
+  <ul>
+    <li>V2 vs V1 TRT 严格档（40 图）：差异 <b>0 / 838,860,800</b> 像素，max=0，≥2=0；PASS。</li>
+    <li>V2 vs V1 CPU 历史容差档（40 图）：差异 4914，max=1，ratio=5.858e-6，PSNR min 99.472 dB；PASS。</li>
+    <li>解决方案 7 个项目构建：0 warning / 0 error；GUI headless/window smoke 通过。</li>
+    <li>复用只改变“复用哪个引擎/何时验证表”，不改变 TRT 内核、表数据或 Process 数值语义。</li>
+  </ul>
+  <p class="muted small">复用验收的具体环境：Windows x64、RTX 5060 Laptop、TensorRT 10.14.1、CUDA 12.8.61、.NET 8。</p>
+</section>
+
+<section>
+  <h2><span class="n">8</span>线程、生命周期与边界</h2>
+  <ul>
+    <li><b>串行使用：</b>同一常驻实例不可并发 <code>Process</code>；资源锁保护。调试单次占锁；批量在整个批处理期间持锁，
+      因此其它页面/批次的运行会等待该批结束。正确性优先，放弃“批量中途插入调试”的并发能力。</li>
+    <li><b>资源归属：</b>工作区默认 <code>new</code> 并释放；宿主注入时由宿主释放。管道只有在自建资源时才释放；
+      共享资源不随单次 Job/页面卸载销毁。</li>
+    <li><b>引擎生命周期：</b>批处理结束不释放共享引擎；切换表/尺寸/DeviceId 时按 key 释放旧实例并重建；应用/宿主关闭时释放。</li>
+    <li><b>内存：</b>表包仍是 Recipe 的一份只读内存；Config 引用它，共享资源不复制表。表资产只保存元数据与引用。
+      原生初始化仍会在 host 复制到 <code>Tables</code>（UNDIST-202 已知点），是每次引擎创建的一次性成本。</li>
+    <li><b>不跨进程：</b>缓存仅在当前进程；进程重启后首次使用仍要建引擎。引擎序列化缓存仍按 V1 口径禁用。</li>
+    <li><b>不缓存多引擎：</b>一个资源只保留一个常驻实例；若在工作区频繁切换不同表/DeviceId，会按新键重建，旧实例被释放。
+      需要多标定并行时可为不同工作区注入不同资源对象（受显存限制）。</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="n">9</span>后续可选优化</h2>
+  <ul>
+    <li>批量开始前自动/显式预热：当前提供 <code>WarmUp</code> 接口，不默认在加载配方时调用，避免改变“加载不等 GPU”的体验。</li>
+    <li>多实例资源池（按 DeviceId/表 SHA 保留 LRU 多个引擎），代价是显存管理。</li>
+    <li>把引擎序列化缓存恢复为可选能力，缩短进程重启后的首建时间；仍不进入配方。</li>
+    <li>为共享资源增加更细的锁（读表并发、引擎独占）或把批处理锁缩短到图像边界；需权衡跨页面并发重建风险。</li>
+  </ul>
+  <div class="callout">
+    <b>结论：</b>实例共用和共享表资产缓存已实现并由验收确认：调试建立的常驻实例在批量第一张图即被直接复用，
+    表校验只建立一次；该复用不改变任何像素结果。
+  </div>
+</section>
+
+<div class="footer">UNDIST-203 · 去畸变 UndistortionV2 实例共用与共享表资产缓存 · 2026-12-17 · 实现与验收记录</div>
+</div>
+</body>
+</html>

@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UNDIST-204 · 去畸变 UndistortionV2 GUI 参数回填问题分析与修复</title>
+<style>
+:root{--navy:#12263f;--blue:#2563eb;--green:#15803d;--green-soft:#ecfdf3;--amber:#b45309;--amber-soft:#fffbeb;--red:#b91c1c;--red-soft:#fef2f2;--ink:#172033;--muted:#667085;--line:#e4e7ec;--bg:#f5f7fb;--card:#fff;--code:#0f172a;--radius:14px;--shadow:0 8px 28px rgba(18,38,63,.08)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);line-height:1.7;font-family:"Segoe UI","Microsoft YaHei","PingFang SC",Arial,sans-serif}
+a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+.hero{background:radial-gradient(circle at 88% 12%,rgba(37,99,235,.28),transparent 32%),linear-gradient(125deg,var(--navy),#244d7b);color:#fff;padding:32px}
+.hero-inner{max-width:1280px;margin:0 auto}.eyebrow{font-size:12px;letter-spacing:.14em;color:#9ecbff;font-weight:700}
+.hero h1{margin:8px 0;font-size:30px;line-height:1.25}.hero p{margin:0;color:#dbeafe;max-width:1000px}
+.wrap{max-width:1280px;margin:0 auto;padding:22px}
+section{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:23px 27px;margin:0 0 20px}
+h2{font-size:22px;color:var(--navy);margin:0 0 10px;display:flex;align-items:center;gap:10px}h2 .n{display:inline-flex;width:33px;height:33px;align-items:center;justify-content:center;background:var(--blue);color:#fff;border-radius:10px;font-size:14px}
+h3{font-size:16px;color:#1d3557;margin:20px 0 8px}p{margin:8px 0}ul,ol{padding-left:22px}li{margin:4px 0}
+code{font-family:Consolas,"Cascadia Mono",monospace;font-size:.92em;background:#f1f5f9;padding:1px 5px;border-radius:5px}
+pre{margin:12px 0;padding:14px;background:var(--code);color:#e6edf7;border-radius:11px;overflow:auto;font-size:12.5px;line-height:1.6}pre code{background:transparent;color:inherit;padding:0}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13px}th,td{border:1px solid var(--line);padding:9px 10px;vertical-align:top;text-align:left}th{background:#f8fafc;color:#344054}tbody tr:nth-child(even) td{background:#fcfdff}
+.callout{border-left:4px solid var(--blue);background:#eff6ff;padding:11px 14px;border-radius:0 9px 9px 0;margin:12px 0}.callout.good{border-color:var(--green);background:var(--green-soft)}.callout.warn{border-color:var(--amber);background:var(--amber-soft)}.callout.bad{border-color:var(--red);background:var(--red-soft)}
+.badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;background:var(--green-soft);color:var(--green);border:1px solid #bbf7d0}
+.flow{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}.flow .step{flex:1 1 160px;min-width:160px;background:#fff;border:1px solid var(--line);border-radius:11px;padding:12px;position:relative}.flow .step:not(:last-child)::after{content:"→";position:absolute;right:-12px;top:50%;transform:translateY(-50%);color:var(--blue);font-weight:800;background:var(--card);padding:0 2px}.flow .step b{display:block;color:var(--navy);margin-bottom:3px}.flow .step span{font-size:12px;color:var(--muted)}
+.muted{color:var(--muted)}.small{font-size:12px}.footer{max-width:1280px;margin:0 auto;padding:8px 22px 34px;color:var(--muted);font-size:12px;text-align:center}
+@media(max-width:1000px){.hero{padding:24px 20px}section{padding:19px 17px}}
+@media print{body{background:#fff}.hero{background:#fff;color:#111}.hero p,.eyebrow{color:#333}.wrap{max-width:none;padding:0}.callout,pre,table{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner">
+    <div class="eyebrow">UndistortionV2 · GUI 状态 · 根因分析与修复 · 2026-12-17</div>
+    <h1>UNDIST-204 · 去畸变 UndistortionV2 GUI 参数回填问题分析与修复</h1>
+    <p>现象：GUI 执行完成后关闭再打开，所有页面的输入/路径都没有上次的值，包括配方路径。
+      本文梳理参数保存、读取与页面回填链路，给出根因、修复、验证结果和仍有意不持久化的边界。</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+<section>
+  <h2><span class="n">1</span>结论</h2>
+  <div class="callout bad">
+    <b>确认是缺陷。</b>问题不在页面回填，而在 <code>UndistortionUiState</code> 的 JSON 读写选项不对称：
+    保存时使用 camelCase 属性命名策略，读取时却使用默认（PascalCase、大小写敏感）选项。
+    序列化文件里的 <code>lastRecipePath</code> 等字段无法匹配 <code>LastRecipePath</code> 等 CLR 属性，
+    所以读取结果全部保持默认值，随后各页面 <code>ApplyState</code> 又把空值填回控件。
+  </div>
+  <p>修复后，15 个 UI 状态字段（窗口、页签、日志、各页路径、导入宽高、比对档位）可以完整保存、加载并再次回填。
+    详细回归：<code>GUI.App.exe --smoke-state</code> 输出 <code>state-ok</code>，
+    并已写入 <a href="../scripts/run_acceptance.ps1">run_acceptance.ps1</a> 与 <a href="data/accept_gui_state_smoke.txt">accept_gui_state_smoke.txt</a>。</p>
+</section>
+
+<section>
+  <h2><span class="n">2</span>参数保存/读取/回填链路</h2>
+  <div class="flow">
+    <div class="step"><b>启动</b><span>UndistortionWorkspaceControl 构造<br>UiState = UndistortionUiState.Load(settings.json)</span></div>
+    <div class="step"><b>应用到控件</b><span>四个页面依次 ApplyState(UiState)<br>把路径/宽高/档位写进 TextBox/RadioButton</span></div>
+    <div class="step"><b>用户编辑</b><span>页面控件持有输入值；<br>Session 负责草稿/批量快照与事件</span></div>
+    <div class="step"><b>关闭</b><span>MainWindow.Closing → 设置窗口尺寸 → workspace.SaveState()</span></div>
+    <div class="step"><b>保存</b><span>各页 CaptureState(UiState) → UiState.Save(settings.json)</span></div>
+  </div>
+  <table>
+    <thead><tr><th>环节</th><th>实现</th><th>检查结果</th></tr></thead>
+    <tbody>
+      <tr><td>关闭保存</td><td><code>MainWindow.OnClosing</code> 先写窗口尺寸，再调用 <code>_workspace.SaveState()</code>，finally 释放资源。</td>
+          <td>触发正常；Closing 前控件仍可读取。</td></tr>
+      <tr><td>页面捕获</td><td><code>SaveState</code> 依次调用 RecipeLoad/Debug/Export/Batch 的 <code>CaptureState</code>。</td>
+          <td>实现与字段对应正确，没有页面覆盖其它页面字段。</td></tr>
+      <tr><td>序列化</td><td><code>JsonSerializer.Serialize(this, new { WriteIndented=true, PropertyNamingPolicy=CamelCase })</code>。</td>
+          <td>写出的是 <code>lastRecipePath</code>、<code>lastBatchImagesRoot</code> 等 camelCase。</td></tr>
+      <tr><td>反序列化（修复前）</td><td><code>JsonSerializer.Deserialize&lt;UndistortionUiState&gt;(json)</code>，未传任何 Options。</td>
+          <td><b>默认 PascalCase 且大小写敏感</b> → camelCase 字段全部匹配失败 → 返回全默认对象。</td></tr>
+      <tr><td>页面回填</td><td><code>ApplyState</code> 把（错误的）默认状态写入控件。</td>
+          <td>路径为空、宽高为 5120/4096、页签 0、档位 strict。</td></tr>
+      <tr><td>旧文件</td><td>此前保存的 settings.json 本身是有效的 camelCase JSON。</td>
+          <td>修复后可直接读取；无需删除文件或迁移格式。</td></tr>
+    </tbody>
+  </table>
+  <div class="callout warn">
+    <b>为什么是“全部”参数都丢：</b>不是每个页面各自写错，而是统一状态对象在反序列化时没有任何属性匹配上；
+    所有字段都回退到 <code>UndistortionUiState</code> 的默认值，于是表现出来就是“全部页面都没有上次参数”。
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">3</span>代码根因与修复</h2>
+  <h3>3.1 修复前</h3>
+  <pre><code>// Save：camelCase
+string json = JsonSerializer.Serialize(this, new JsonSerializerOptions {
+    WriteIndented = true,
+    PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+});
+
+// Load：默认 options
+return JsonSerializer.Deserialize&lt;UndistortionUiState&gt;(json)
+       ?? new UndistortionUiState();       // 全部字段匹配失败 → 默认值</code></pre>
+  <h3>3.2 修复后</h3>
+  <pre><code>private static readonly JsonSerializerOptions JsonOptions = new()
+{
+    PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    PropertyNameCaseInsensitive = true,   // 兼容大小写差异，便于后续手改/旧文件
+    WriteIndented = true,
+};
+
+public static UndistortionUiState Load(string path)
+    =&gt; JsonSerializer.Deserialize&lt;UndistortionUiState&gt;(json, JsonOptions)
+       ?? new UndistortionUiState();
+
+public void Save(string path)
+    =&gt; File.WriteAllText(path, JsonSerializer.Serialize(this, JsonOptions), ...);</code></pre>
+  <ul>
+    <li>读写使用同一个 <code>JsonOptions</code>，从根上消除命名策略不一致。</li>
+    <li><code>PropertyNameCaseInsensitive = true</code> 使历史 camelCase、未来人工调整大小写都能识别。</li>
+    <li>写盘仍是 UTF-8 无 BOM、缩进格式；字段集合不变。</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="n">4</span>会恢复与不会恢复的内容</h2>
+  <table>
+    <thead><tr><th>项目</th><th>是否随 settings.json 恢复</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>窗口宽高、页签、日志显隐</td><td><b>恢复</b></td><td>启动加载、关闭写回。</td></tr>
+      <tr><td>加载配方页：配方路径、矩阵目录、导入宽/高</td><td><b>恢复</b></td><td>输入框恢复为上次值；导入宽高作为下次表单默认。</td></tr>
+      <tr><td>去畸变调试页：输入图像路径</td><td><b>恢复</b></td><td>结果图像不恢复。</td></tr>
+      <tr><td>导出配方页：输出路径</td><td><b>恢复</b></td><td>ProductModel/Notes 属于配方草稿，不在此状态里。</td></tr>
+      <tr><td>批量页：冻结配方路径、图像根/输出根/参考根、比对档位</td><td><b>恢复</b></td><td>只恢复表单文本/单选项。</td></tr>
+      <tr><td>当前配方草稿（含紧凑表、DeviceId、型号、备注）</td><td>不恢复</td><td>仅在 Session 内存；关闭不保存。需要在启动后重新加载/导入配方。</td></tr>
+      <tr><td>批量已加载冻结配方（LoadedRecipe）</td><td>不恢复</td><td>路径会恢复，但必须点击“加载配方”；不会自动进入批量运行态。</td></tr>
+      <tr><td>调试结果图像/批量结果表</td><td>不恢复</td><td>属于运行结果，不是输入参数。</td></tr>
+    </tbody>
+  </table>
+  <div class="callout">
+    <b>启动不自动加载配方仍是既有设计：</b>UNDIST-201 明确“启动时不自动加载 .bin，不自动恢复草稿”。
+    因此重启后可以看到上次路径，但草稿仍是空的、需要点一次“加载到草稿”或“构建紧凑表并载入草稿”。
+    如果希望“重启即恢复上次配方”，那属于新需求，涉及把草稿/最近配方与 Job 输入分层持久化；不应在本次回填修复中偷偷加入。
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">5</span>回归验证</h2>
+  <h3>5.1 自动回归</h3>
+  <p><code>Undistortion.GUI.App.exe --smoke-state</code> 执行：</p>
+  <ol>
+    <li>写入一个包含全部 15 个字段的 <code>settings.json</code>（含 camelCase 路径、宽高、legacy 档位、隐藏日志、页签 2）。</li>
+    <li>用该设置目录构造完整的 <code>UndistortionWorkspaceControl</code>，触发四页 <code>ApplyState</code> 回填。</li>
+    <li>立即调用 <code>workspace.SaveState()</code>：如果控件没有正确回填，这一步会把文件中字段覆盖成默认值。</li>
+    <li>重新读取设置并逐字段比较；全部一致则输出 <code>state-ok</code>。</li>
+  </ol>
+  <p>结果：<span class="badge">PASS</span>；输入/再保存的 15 个字段全部保留。证据：<a href="data/accept_gui_state_smoke.txt">accept_gui_state_smoke.txt</a>。</p>
+
+  <h3>5.2 与其它验收一起复验</h3>
+  <ul>
+    <li>解决方案构建：0 warning / 0 error。</li>
+    <li>V2 vs V1 TRT 严格档 40 图：差异 0 / 838,860,800，max=0（未受状态修复影响）。</li>
+    <li>V2 vs V1 CPU 历史容差档：diff=4914，max=1，PSNR min 99.472 dB。</li>
+    <li>共享实例/表资产缓存：批量第一张图复用=true，engine create=1，表资产 miss=1、hit=6。</li>
+    <li>GUI headless/window smoke：通过。</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="n">6</span>后续可选改进</h2>
+  <ul>
+    <li><b>运行后即时落盘：</b>当前只在 Closing/Unloaded 保存；异常退出仍会丢失输入。可在用户点击“加载/执行/导出/预检”成功后
+      调用一次 <code>workspace.SaveState()</code>，提高意外退出时的保留概率。</li>
+    <li><b>设置读取失败可见化：</b>现在读取异常时静默回默认状态；后续可写一条启动日志或状态栏提示“设置损坏，已忽略”。</li>
+    <li><b>草稿自动恢复（单独需求）：</b>若要重启后自动恢复上次草稿/批量冻结配方，需明确持久化对象、过期策略与安全边界，
+      不能仅依赖 settings.json 的表单文本。</li>
+    <li><b>页面回填完整性：</b>如果后续新增页面或字段，应加入 <code>--smoke-state</code> 的字段列表和页面 ApplyState 检查，防止再次新增漏填。</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="n">7</span>相关文件</h2>
+  <ul>
+    <li><a href="../csharp/Undistortion.GUI/UndistortionUiState.cs">UndistortionUiState.cs</a> — 修复读写 JSON 选项。</li>
+    <li><a href="../csharp/Undistortion.GUI.App/Program.cs">Undistortion.GUI.App/Program.cs</a> — 新增 <code>--smoke-state</code> 回归。</li>
+    <li><a href="../scripts/run_acceptance.ps1">run_acceptance.ps1</a> — 验收纳入状态回填检查。</li>
+    <li><a href="../README.md">README</a> — “参数记忆与回填”边界说明。</li>
+    <li><a href="UNDIST-201-去畸变UndistortionV2_紧凑表配方与GUI重构设计_20261217.html">UNDIST-201</a> — 原始 UI 状态/回填设计。</li>
+  </ul>
+  <div class="callout good">
+    <b>最终结论：</b>参数回填逻辑在页面层没有错；根因是 settings.json 的序列化命名策略与反序列化默认策略不一致。
+    修复后所有 UI 状态字段可正常恢复，并已由 <code>--smoke-state</code> 和验收脚本自动验证。
+    配方草稿/批量冻结配方仍按原设计不自动恢复。
+  </div>
+</section>
+
+<div class="footer">UNDIST-204 · 去畸变 UndistortionV2 GUI 参数回填问题分析与修复 · 2026-12-17</div>
+</div>
+</body>
+</html>
